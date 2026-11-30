@@ -20,8 +20,11 @@ TaskMind AI is an AI-assisted productivity and task-management application. The 
 
    - `DATABASE_URL`: PostgreSQL pooled connection string for runtime queries
    - `DIRECT_URL`: direct PostgreSQL connection string for Drizzle migrations
-   - `GEMINI_API_KEY`: required only for the CLI AI prototype
-   - `OPENAI_API_KEY`: reserved for the second model provider
+   - `GEMINI_API_KEY`: required for Gemini-powered AI planning
+   - `OPENAI_API_KEY`: optional key for the OpenAI provider
+   - `AI_PROVIDER`: default provider (`gemini` or `openai`)
+   - `GEMINI_MODEL`: optional Gemini model override (defaults to `gemini-2.5-flash`)
+   - `OPENAI_MODEL`: optional OpenAI model override (defaults to `gpt-4o-mini`)
    - `FRONTEND_ORIGIN`: exact browser origin allowed by API CORS, for example `http://localhost:4200`
    - `PORT`: API port (defaults to 3000)
 
@@ -48,6 +51,8 @@ TaskMind AI is an AI-assisted productivity and task-management application. The 
 | GET | `/api/tasks/search?q=term` | Search tasks |
 | POST | `/api/tasks` | Create a task with JSON `{"todo":"..." }` |
 | DELETE | `/api/tasks/:id` | Delete a task |
+| POST | `/api/ai/plan` | Generate a structured plan for review (does not save tasks) |
+| POST | `/api/ai/plan/approve` | Validate and save explicitly approved plan tasks |
 
 Successful task creation returns HTTP 201. Invalid input returns HTTP 400, missing tasks return HTTP 404, and unexpected server failures return HTTP 500.
 
@@ -104,4 +109,4 @@ Build the frontend for production from `frontend/`:
 pnpm build
 ```
 
-The browser dashboard currently supports listing, creating, searching, and deleting tasks. AI chat is not connected to the web UI yet.
+The browser dashboard supports listing, creating, searching, and deleting tasks, plus an AI planning assistant. The assistant generates a structured proposal using Gemini or OpenAI; it never writes generated tasks automatically. The user reviews the proposal and explicitly approves it before tasks are persisted.
