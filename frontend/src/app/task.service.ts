@@ -36,6 +36,10 @@ export class TaskService {
   create(todo: string): Observable<Task> {
     return this.http.post<TaskResponse>(this.apiUrl, { todo }).pipe(map((response) => response.task));
   }
+  setCompletion(id: number, completed: boolean): Observable<Task> {
+    return this.http.patch<TaskResponse>(`${this.apiUrl}/${id}`, { completed })
+      .pipe(map((response) => response.task));
+  }
   remove(id: number): Observable<Task> {
     return this.http.delete<TaskResponse>(`${this.apiUrl}/${id}`).pipe(map((response) => response.task));
   }
