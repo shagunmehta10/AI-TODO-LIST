@@ -52,7 +52,7 @@ test("Gemini uses native tools to read tasks and submit a validated proposal", a
 
     assert.deepEqual(result, { provider: "gemini", ...proposedPlan });
     assert.deepEqual(
-      fake.modelOptions.tools.functionDeclarations.map((tool) => tool.name),
+      fake.modelOptions.tools[0].functionDeclarations.map((tool) => tool.name),
       ["list_existing_tasks", "submit_plan"],
     );
     assert.equal(fake.sentMessages.length, 3);
