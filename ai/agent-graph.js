@@ -1,4 +1,4 @@
-import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
+﻿import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { generatePlan } from "./plan-generator.js";
 import { reviewPlan } from "./plan-reviewer.js";
 
@@ -48,7 +48,7 @@ export function createPlanAgentGraph({
 
     return {
       plan,
-      iteration: state.iteration + 1,
+      iteration: (state.iteration ?? 0) + 1,
     };
   };
 
@@ -71,7 +71,7 @@ export function createPlanAgentGraph({
       return END;
     }
 
-    if (state.iteration < boundedMaxIterations) {
+    if ((state.iteration ?? 0) < boundedMaxIterations) {
       return "planner_agent";
     }
 
@@ -124,7 +124,7 @@ export async function generateAgentPlan(input, dependencies = {}) {
     review: result.review,
     agentWorkflow: {
       agents: ["planner", "reviewer"],
-      attempts: result.iteration,
+      attempts: result.iteration ?? 0,
       status: "approved_for_user_review",
     },
   };
