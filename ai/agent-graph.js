@@ -1,0 +1,98 @@
+import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
+import { generatePlan } from "./plan-generator.js";
+import { reviewPlan } from "./plan-reviewer.js";
+
+const AgentState = Annotation.Root({
+  goal: Annotation(),
+  durationDays: Annotation(),
+  provider: Annotation(),
+  existingTasks: Annotation({ default: () => [] }),
+  plan: Annotation(),
+  review: Annotation(),
+  iteration: Annotation({ default: () => 0 }),
+  maxIterations: Annotation({ default: () => 2 }),
+});
+
+export function createPlanAgentGraph({
+  listExistingTasks = async () => [],
+  planner = generatePlan,
+  reviewer = reviewPlan,
+  maxIterations = 2,
+} = {}) {
+  const loadContext = async () => ({
+    existingTasks: await listExistingTasks(),
+  });
+
+  const plannerAgent = async (state) => {
+    const plan = await planner({
+      goal: state.goal,
+      durationDays: state.durationDays,
+      provider: state.provider,
+      reviewFeedback: state.review?.feedback ?? "",
+    }, {
+      listExistingTasks: async () => state.existingTasks,
+    });
+    return { plan, iteration: state.iteration + 1 };
+  };
+
+  const reviewerAgent = async (state) => {
+    const review = await reviewer({
+      plan: state.plan,
+      goal: state.goal,
+      durationDays: state.durationDays,
+      existingTasks: state.existingTasks,
+      provider: state.provider,
+    });
+    return { review };
+  };
+
+  const routeAfterReview = (state) => {
+    if (state.review?.approved) return END;
+    if (state.iteration < state.maxIterations) return "planner_agent";
+    return END;
+  };
+
+  return new StateGraph(AgentState)
+    .addNode("load_context", loadContext)
+    .addNode("planner_agent", plannerAgent)
+    .addNode("reviewer_agent", reviewerAgent)
+    .addEdge(START, "load_context")
+    .addEdge("load_context", "planner_agent")
+    .addEdge("planner_agent", "reviewer_agent")
+    .addConditionalEdges("reviewer_agent", routeAfterReview, ["planner_agent", END])
+    .compile();
+}
+
+export async function generateAgentPlan(input, dependencies = {}) {
+  const graph = createPlanAgentGraph({
+    listExistingTasks: dependencies.listExistingTasks,
+    planner: dependencies.planner ?? generatePlan,
+    reviewer: dependencies.reviewer ?? reviewPlan,
+    maxIterations: dependencies.maxIterations ?? 2,
+  });
+  const result = await graph.invoke({
+    goal: input.goal,
+    durationDays: input.durationDays,
+    provider: input.provider ?? process.env.AI_PROVIDER ?? "gemini",
+    maxIterations: dependencies.maxIterations ?? 2,
+  });
+
+  if (!result.review?.approved) {
+    const error = new Error(
+      result.review?.feedback || "The Reviewer Agent could not approve a reliable plan. Please try again.",
+    );
+    error.statusCode = 422;
+    error.review = result.review;
+    throw error;
+  }
+
+  return {
+    ...result.plan,
+    review: result.review,
+    agentWorkflow: {
+      agents: ["planner", "reviewer"],
+      attempts: result.iteration,
+      status: "approved_for_user_review",
+    },
+  };
+}
