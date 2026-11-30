@@ -1,5 +1,5 @@
 import { CommonModule } from "@angular/common";
-import { Component, OnInit, inject } from "@angular/core";
+import { ChangeDetectorRef, Component, OnInit, inject } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { HttpErrorResponse } from "@angular/common/http";
 import { Task } from "./task.model";
@@ -14,6 +14,7 @@ import { TaskService } from "./task.service";
 })
 export class AppComponent implements OnInit {
   private readonly taskService = inject(TaskService);
+  private readonly changeDetector = inject(ChangeDetectorRef);
 
   readonly today = new Date();
   tasks: Task[] = [];
@@ -47,6 +48,7 @@ export class AppComponent implements OnInit {
       next: (tasks) => {
         this.tasks = tasks;
         this.loading = false;
+        this.changeDetector.markForCheck();
       },
       error: (error: unknown) => this.handleError(error, "We couldn't load your tasks.")
     });
@@ -65,6 +67,7 @@ export class AppComponent implements OnInit {
         this.newTask = "";
         this.saving = false;
         this.successMessage = "Task added to your list.";
+        this.changeDetector.markForCheck();
       },
       error: (error: unknown) => {
         this.saving = false;
@@ -86,6 +89,7 @@ export class AppComponent implements OnInit {
       next: (tasks) => {
         this.tasks = tasks;
         this.loading = false;
+        this.changeDetector.markForCheck();
       },
       error: (error: unknown) => this.handleError(error, "Search is temporarily unavailable.")
     });
@@ -108,6 +112,7 @@ export class AppComponent implements OnInit {
         this.tasks = this.tasks.filter((item) => item.id !== task.id);
         this.deletingId = null;
         this.successMessage = "Task deleted.";
+        this.changeDetector.markForCheck();
       },
       error: (error: unknown) => {
         this.deletingId = null;
@@ -124,5 +129,6 @@ export class AppComponent implements OnInit {
     this.loading = false;
     const response = error instanceof HttpErrorResponse ? error.error as { error?: string } : null;
     this.errorMessage = response?.error || fallback;
+    this.changeDetector.markForCheck();
   }
 }
