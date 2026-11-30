@@ -116,7 +116,6 @@ export function createTaskRagRetriever({ pool, ...dependencies } = {}) {
               1 - (e.embedding <=> $1::vector) AS similarity
        FROM task_embeddings e
        JOIN todos t ON t.id = e.task_id
-       WHERE e.content_hash = encode(digest(t.todo, 'sha256'), 'hex')
        ORDER BY e.embedding <=> $1::vector
        LIMIT $2`,
       [queryVector, boundedLimit],
