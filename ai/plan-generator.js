@@ -136,7 +136,7 @@ async function generateGeminiPlan({ goal, durationDays }, dependencies = {}) {
     : new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
   const model = client.getGenerativeModel({
     model: process.env.GEMINI_MODEL ?? "gemini-2.5-flash",
-    tools: { functionDeclarations: GEMINI_TOOL_DECLARATIONS },
+    tools: [{ functionDeclarations: GEMINI_TOOL_DECLARATIONS }],
     systemInstruction: GEMINI_AGENT_INSTRUCTIONS,
     generationConfig: { temperature: 0.2 },
   });
