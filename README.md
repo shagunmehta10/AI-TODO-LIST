@@ -72,7 +72,8 @@ Tasks include a persisted `completed` boolean. The `PATCH /api/tasks/:id` endpoi
 
 The AI planning endpoint runs a stateful LangGraph graph with explicit agent responsibilities:
 
-1. **Context node** loads existing tasks through the task service and calls the RAG retriever. It is read-only.\n2. **RAG retrieval** embeds the current goal, indexes changed task text, and retrieves up to five semantically similar task memories from PostgreSQL/pgvector. Embeddings are stored by task ID and content hash; deleted tasks are removed by the foreign key cascade.
+1. **Context node** loads existing tasks through the task service and calls the RAG retriever. It is read-only.
+2. **RAG retrieval** embeds the current goal, indexes changed task text, and retrieves up to five semantically similar task memories from PostgreSQL/pgvector. Embeddings are stored by task ID and content hash; deleted tasks are removed by the foreign key cascade.
 3. **Planner Agent** generates a structured plan using the selected Gemini or OpenAI provider. The existing Gemini native function-calling integration remains available inside this agent.
 4. **Reviewer Agent** independently checks relevance, sequencing, duplicate titles, task count, and day boundaries. It uses the selected provider and deterministic backend checks.
 5. If review rejects the draft, LangGraph routes back to the Planner with reviewer feedback. The graph allows a bounded number of attempts to prevent endless loops.
@@ -83,8 +84,9 @@ The graph is dependency-injected so its node ordering, review decisions, retry r
 
 ```mermaid
 flowchart TD
-  A([Start]) --> B[Load existing task context]
-  B --> C[Planner Agent]
+  A([Start]) --> B[Load task context]
+  B --> R[Embed goal and retrieve relevant task history with pgvector]
+  R --> C[Planner Agent]
   C --> D[Reviewer Agent]
   D -->|Approved| E[Return proposal for user review]
   D -->|Needs revision and attempts remain| C
