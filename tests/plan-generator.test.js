@@ -3,23 +3,27 @@ import assert from "node:assert/strict";
 import { generatePlan } from "../ai/plan-generator.js";
 
 function createFakeGemini(responses) {
-  const sentMessages = [];
-  let modelOptions;
-  const chat = {
-    async sendMessage(message) {
-      sentMessages.push(message);
-      const next = responses.shift();
-      if (!next) throw new Error("Unexpected Gemini chat turn.");
-      return { response: { functionCalls: () => next.calls ?? [] } };
-    },
+  const requests = [];
+  const fetch = async (url, options) => {
+    requests.push({ url, options, body: JSON.parse(options.body) });
+    const next = responses.shift();
+    if (!next) throw new Error("Unexpected Gemini request.");
+    return {
+      ok: true,
+      status: 200,
+      async json() {
+        return {
+          candidates: [{
+            content: {
+              role: "model",
+              parts: (next.calls ?? []).map((call) => ({ functionCall: call })),
+            },
+          }],
+        };
+      },
+    };
   };
-  const client = {
-    getGenerativeModel(options) {
-      modelOptions = options;
-      return { startChat: () => chat };
-    },
-  };
-  return { client, sentMessages, get modelOptions() { return modelOptions; } };
+  return { fetch, requests };
 }
 
 const proposedPlan = {
@@ -31,7 +35,7 @@ const proposedPlan = {
   ],
 };
 
-test("Gemini uses native tools to read tasks and submit a validated proposal", async () => {
+test("Gemini uses native REST function calling to read tasks and submit a proposal", async () => {
   const previousKey = process.env.GEMINI_API_KEY;
   process.env.GEMINI_API_KEY = "test-key";
   const fake = createFakeGemini([
@@ -45,23 +49,27 @@ test("Gemini uses native tools to read tasks and submit a validated proposal", a
     const result = await generatePlan(
       { goal: "Prepare for a software engineering interview", durationDays: 3, provider: "gemini" },
       {
-        aiClientFactory: () => fake.client,
+        fetch: fake.fetch,
         listExistingTasks: async () => existingTasks,
       },
     );
 
     assert.deepEqual(result, { provider: "gemini", ...proposedPlan });
+    assert.match(fake.requests[0].url, /models\/gemini-2\.5-flash:generateContent$/);
+    assert.equal(fake.requests[0].options.headers["x-goog-api-key"], "test-key");
     assert.deepEqual(
-      fake.modelOptions.tools[0].functionDeclarations.map((tool) => tool.name),
+      fake.requests[0].body.tools[0].functionDeclarations.map((tool) => tool.name),
       ["list_existing_tasks", "submit_plan"],
     );
-    assert.equal(fake.sentMessages.length, 3);
-    assert.equal(fake.sentMessages[0].includes("Prepare for a software engineering interview"), true);
-    assert.deepEqual(fake.sentMessages[1][0].functionResponse, {
+    assert.equal(fake.requests.length, 3);
+    assert.deepEqual(fake.requests[1].body.contents.at(-1).parts[0].functionResponse, {
       name: "list_existing_tasks",
-      response: { tasks: [{ todo: existingTasks[0].todo }], truncated: false },
+      response: {
+        tasks: [{ todo: existingTasks[0].todo }],
+        truncated: false,
+      },
     });
-    assert.deepEqual(fake.sentMessages[2][0].functionResponse, {
+    assert.deepEqual(fake.requests[2].body.contents.at(-1).parts[0].functionResponse, {
       name: "submit_plan",
       response: { accepted: true, taskCount: 3, saved: false },
     });
@@ -71,7 +79,7 @@ test("Gemini uses native tools to read tasks and submit a validated proposal", a
   }
 });
 
-test("Gemini tool validation rejects duplicate tasks already in the user's list", async () => {
+test("Gemini tool validation rejects tasks that already exist", async () => {
   const previousKey = process.env.GEMINI_API_KEY;
   process.env.GEMINI_API_KEY = "test-key";
   const duplicatePlan = {
@@ -91,13 +99,13 @@ test("Gemini tool validation rejects duplicate tasks already in the user's list"
       generatePlan(
         { goal: "Prepare for a software engineering interview", durationDays: 3, provider: "gemini" },
         {
-          aiClientFactory: () => fake.client,
+          fetch: fake.fetch,
           listExistingTasks: async () => [{ id: 1, todo: "[Day 1 · high · 30 min] Review database indexes" }],
         },
       ),
       /did not submit a valid plan proposal/,
     );
-    assert.match(fake.sentMessages[2][0].functionResponse.response.error, /already exists/);
+    assert.match(fake.requests[2].body.contents.at(-1).parts[0].functionResponse.response.error, /already exists/);
   } finally {
     if (previousKey === undefined) delete process.env.GEMINI_API_KEY;
     else process.env.GEMINI_API_KEY = previousKey;
@@ -113,9 +121,34 @@ test("Gemini planner fails safely when the model does not call the proposal tool
     await assert.rejects(
       generatePlan(
         { goal: "Prepare for a software engineering interview", durationDays: 3, provider: "gemini" },
-        { aiClientFactory: () => fake.client },
+        { fetch: fake.fetch },
       ),
       /did not submit a valid plan proposal/,
+    );
+  } finally {
+    if (previousKey === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = previousKey;
+  }
+});
+
+test("Gemini planner reports API errors without exposing the API key", async () => {
+  const previousKey = process.env.GEMINI_API_KEY;
+  process.env.GEMINI_API_KEY = "private-test-key";
+
+  try {
+    await assert.rejects(
+      generatePlan(
+        { goal: "Prepare for a software engineering interview", durationDays: 3, provider: "gemini" },
+        {
+          fetch: async () => ({
+            ok: false,
+            status: 429,
+            async json() { return { error: { message: "Rate limit exceeded." } }; },
+          }),
+        },
+      ),
+      (error) => error.statusCode === 429 && error.message === "Rate limit exceeded." &&
+        !error.message.includes("private-test-key"),
     );
   } finally {
     if (previousKey === undefined) delete process.env.GEMINI_API_KEY;
