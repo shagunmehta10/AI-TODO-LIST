@@ -11,7 +11,7 @@ export const taskRepository = {
     const [created] = await db
       .insert(todosTable)
       .values({ todo })
-      .returning({ id: todosTable.id, todo: todosTable.todo });
+      .returning({ id: todosTable.id, todo: todosTable.todo, completed: todosTable.completed });
 
     return created;
   },
