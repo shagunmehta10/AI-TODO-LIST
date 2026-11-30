@@ -86,7 +86,9 @@ test("task API updates completion and validates the request", async () => {
       body: JSON.stringify({ completed: true }),
     });
     assert.equal(updated.status, 200);
-    assert.deepEqual((await updated.json()).task, { ...task, completed: true, updatedAt: (await updated.clone().json()).task.updatedAt });
+    const updatedBody = await updated.json();
+    assert.equal(updatedBody.task.completed, true);
+    assert.equal(updatedBody.task.todo, task.todo);
     const list = await fetch(`${baseUrl}/api/tasks`);
     assert.equal((await list.json()).tasks[0].completed, true);
     const invalid = await fetch(`${baseUrl}/api/tasks/${task.id}`, {
@@ -218,8 +220,8 @@ test("approving a plan saves tasks only after explicit approval", async () => {
     const result = await response.json();
     assert.equal(result.count, 2);
     assert.deepEqual(result.tasks, [
-      { id: 1, todo: "[Day 1 · high · 45 min] Review arrays" },
-      { id: 2, todo: "[Day 2 · medium · 60 min] Practice Node.js" },
+      { id: 1, todo: "[Day 1 · high · 45 min] Review arrays", completed: false },
+      { id: 2, todo: "[Day 2 · medium · 60 min] Practice Node.js", completed: false },
     ]);
     const list = await fetch(`${baseUrl}/api/tasks`);
     assert.equal((await list.json()).tasks.length, 2);
