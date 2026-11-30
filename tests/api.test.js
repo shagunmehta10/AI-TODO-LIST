@@ -105,3 +105,18 @@ test("task API enforces configured browser origin", async () => {
     assert.equal(allowed.headers.get("access-control-allow-origin"), "https://taskmind.example");
   }, { allowedOrigin: "https://taskmind.example" });
 });
+
+test("task API returns not found for a missing task", async () => {
+  await withServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/tasks/999`, { method: "DELETE" });
+    assert.equal(response.status, 404);
+    assert.match((await response.json()).error, /No task found/);
+  });
+});
+
+test("task API rejects invalid search input", async () => {
+  await withServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/tasks/search?q=%20`);
+    assert.equal(response.status, 400);
+  });
+});
