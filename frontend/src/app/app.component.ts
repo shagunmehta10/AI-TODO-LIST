@@ -15,6 +15,7 @@ import { TaskService } from "./task.service";
 export class AppComponent implements OnInit {
   private readonly taskService = inject(TaskService);
 
+  readonly today = new Date();
   tasks: Task[] = [];
   newTask = "";
   searchQuery = "";
