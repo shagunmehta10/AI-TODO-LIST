@@ -35,7 +35,13 @@ const GEMINI_TOOL_DECLARATIONS = [
   {
     name: "list_existing_tasks",
     description: "Read the user's current tasks so the proposed plan can avoid duplicates. This tool is read-only.",
-    parameters: { type: "OBJECT", properties: {} },
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        limit: { type: "INTEGER", description: "Maximum number of existing tasks to inspect, up to 50." },
+      },
+      required: ["limit"],
+    },
   },
   {
     name: "submit_plan",
@@ -47,8 +53,6 @@ const GEMINI_TOOL_DECLARATIONS = [
         tasks: {
           type: "ARRAY",
           items: PLAN_TASK_SCHEMA,
-          minItems: 3,
-          maxItems: 12,
         },
       },
       required: ["summary", "tasks"],
@@ -95,11 +99,13 @@ function normalizeTaskTitle(value) {
 async function executeGeminiTool(name, args, context) {
   if (name === "list_existing_tasks") {
     context.existingTasks = await context.listExistingTasks();
+    const requestedLimit = Number(args.limit);
+    const limit = Number.isInteger(requestedLimit) ? Math.min(50, Math.max(1, requestedLimit)) : 50;
     return {
-      tasks: context.existingTasks.slice(0, 50).map((task) => ({
+      tasks: context.existingTasks.slice(0, limit).map((task) => ({
         todo: String(task.todo ?? "").slice(0, 200),
       })),
-      truncated: context.existingTasks.length > 50,
+      truncated: context.existingTasks.length > limit,
     };
   }
 
