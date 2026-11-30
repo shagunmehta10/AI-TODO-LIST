@@ -40,8 +40,10 @@ async function createEmbeddings(texts, provider, dependencies, taskType = "RETRI
           requests: texts.map((text) => ({
             model: `models/${model}`,
             content: { parts: [{ text }] },
-            outputDimensionality: VECTOR_DIMENSIONS,
-            taskType,
+            embedContentConfig: {
+              outputDimensionality: VECTOR_DIMENSIONS,
+              taskType,
+            },
           })),
         }),
       },
