@@ -32,7 +32,7 @@ export function createPlanAgentGraph({
     }, {
       listExistingTasks: async () => state.existingTasks,
     });
-    return { plan, iteration: state.iteration + 1 };
+    return { plan, iteration: (state.iteration ?? 0) + 1 };
   };
 
   const reviewerAgent = async (state) => {
@@ -48,7 +48,7 @@ export function createPlanAgentGraph({
 
   const routeAfterReview = (state) => {
     if (state.review?.approved) return END;
-    if (state.iteration < boundedMaxIterations) return "planner_agent";
+    if ((state.iteration ?? 0) < boundedMaxIterations) return "planner_agent";
     return END;
   };
 
@@ -90,7 +90,7 @@ export async function generateAgentPlan(input, dependencies = {}) {
     review: result.review,
     agentWorkflow: {
       agents: ["planner", "reviewer"],
-      attempts: result.iteration,
+      attempts: result.iteration ?? 0,
       status: "approved_for_user_review",
     },
   };
