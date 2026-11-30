@@ -14,8 +14,12 @@
             "browser": "src/main.ts",
             "index": "src/index.html",
             "tsConfig": "tsconfig.app.json",
-            "polyfills": ["zone.js"],
-            "styles": ["src/styles.scss"],
+            "polyfills": [
+              "zone.js"
+            ],
+            "styles": [
+              "src/styles.scss"
+            ],
             "assets": [],
             "outputPath": "dist/taskmind-web"
           },
@@ -24,8 +28,16 @@
               "optimization": true,
               "outputHashing": "all",
               "budgets": [
-                { "type": "initial", "maximumWarning": "700kb", "maximumError": "1mb" },
-                { "type": "anyComponentStyle", "maximumWarning": "12kb", "maximumError": "20kb" }
+                {
+                  "type": "initial",
+                  "maximumWarning": "700kb",
+                  "maximumError": "1mb"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "12kb",
+                  "maximumError": "20kb"
+                }
               ]
             },
             "development": {
@@ -39,12 +51,17 @@
         "serve": {
           "builder": "@angular/build:dev-server",
           "configurations": {
-            "production": { "buildTarget": "taskmind-web:build:production" },
-            "development": { "buildTarget": "taskmind-web:build:development" }
+            "production": {
+              "buildTarget": "taskmind-web:build:production"
+            },
+            "development": {
+              "buildTarget": "taskmind-web:build:development"
+            }
           },
           "defaultConfiguration": "development"
         }
       }
     }
-  }
+  },
+  "version": 1
 }
