@@ -39,7 +39,7 @@ test("Gemini uses native REST function calling to read tasks and submit a propos
   const previousKey = process.env.GEMINI_API_KEY;
   process.env.GEMINI_API_KEY = "test-key";
   const fake = createFakeGemini([
-    { calls: [{ name: "list_existing_tasks", args: {} }] },
+    { calls: [{ name: "list_existing_tasks", args: { limit: 50 } }] },
     { calls: [{ name: "submit_plan", args: proposedPlan }] },
     { calls: [] },
   ]);
@@ -89,7 +89,7 @@ test("Gemini tool validation rejects tasks that already exist", async () => {
       : task),
   };
   const fake = createFakeGemini([
-    { calls: [{ name: "list_existing_tasks", args: {} }] },
+    { calls: [{ name: "list_existing_tasks", args: { limit: 50 } }] },
     { calls: [{ name: "submit_plan", args: duplicatePlan }] },
     { calls: [] },
   ]);
