@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { URL } from "node:url";
 import { createTaskService } from "../lib/task-service.js";
 import { ValidationError } from "../lib/task-validation.js";
-import { generatePlan } from "../ai/plan-generator.js";
+import { generateAgentPlan } from "../ai/agent-graph.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -68,7 +68,7 @@ function validateApprovalTasks(value) {
   });
 }
 
-export function createApiServer({ repository, service, allowedOrigin = "", planGenerator = generatePlan } = {}) {
+export function createApiServer({ repository, service, allowedOrigin = "", planGenerator = generateAgentPlan } = {}) {
   const taskService = service ?? createTaskService(repository);
   if (!taskService) throw new Error("A task service or repository is required.");
 
