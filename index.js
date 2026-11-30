@@ -1,9 +1,9 @@
 import "dotenv/config";
 import readlineSync from "readline-sync";
 import { GoogleGenerativeAI } from "@google/generative-ai";
-import { ilike, eq } from "drizzle-orm";
-import { db, pool } from "./db/index.js";
-import { todosTable } from "./db/schema.js";
+import { pool } from "./db/index.js";
+import { taskRepository } from "./db/task-repository.js";
+import { createTaskService } from "./lib/task-service.js";
 
 const apiKey = process.env.GEMINI_API_KEY;
 if (!apiKey) {
@@ -11,40 +11,20 @@ if (!apiKey) {
 }
 
 const genAI = new GoogleGenerativeAI(apiKey);
+const taskService = createTaskService(taskRepository);
 
 const tools = {
   async getAllTodos() {
-    return db.select().from(todosTable).orderBy(todosTable.id);
+    return taskService.listTasks();
   },
   async createTodo({ todo }) {
-    if (typeof todo !== "string" || !todo.trim()) {
-      throw new Error("A non-empty todo string is required.");
-    }
-    const [created] = await db
-      .insert(todosTable)
-      .values({ todo: todo.trim() })
-      .returning({ id: todosTable.id, todo: todosTable.todo });
-    return created;
+    return taskService.createTask(todo);
   },
   async deleteTodoById({ id }) {
-    const numericId = Number(id);
-    if (!Number.isInteger(numericId) || numericId < 1) {
-      throw new Error("A valid positive todo ID is required.");
-    }
-    const [deleted] = await db
-      .delete(todosTable)
-      .where(eq(todosTable.id, numericId))
-      .returning({ id: todosTable.id, todo: todosTable.todo });
-    return deleted ?? { message: "No task found with that ID." };
+    return taskService.deleteTask(id);
   },
   async searchTodo({ search }) {
-    if (typeof search !== "string" || !search.trim()) {
-      throw new Error("A non-empty search query is required.");
-    }
-    return db
-      .select()
-      .from(todosTable)
-      .where(ilike(todosTable.todo, `%${search.trim()}%`));
+    return taskService.searchTasks(search);
   },
 };
 
@@ -116,7 +96,7 @@ try {
       }
 
       const tool = tools[response.tool];
-      if (!tool || !response.arguments || typeof response.arguments !== "object") {
+      if (!tool || !response.arguments || typeof response.arguments !== "object" || Array.isArray(response.arguments)) {
         console.log("TaskMind: I received an invalid tool request and did not change your tasks.");
         break;
       }
