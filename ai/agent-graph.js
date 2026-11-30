@@ -10,7 +10,6 @@ const AgentState = Annotation.Root({
   plan: Annotation(),
   review: Annotation(),
   iteration: Annotation({ default: () => 0 }),
-  maxIterations: Annotation({ default: () => 2 }),
 });
 
 export function createPlanAgentGraph({
@@ -19,6 +18,7 @@ export function createPlanAgentGraph({
   reviewer = reviewPlan,
   maxIterations = 2,
 } = {}) {
+  const boundedMaxIterations = Number.isInteger(maxIterations) ? Math.max(1, Math.min(3, maxIterations)) : 2;
   const loadContext = async () => ({
     existingTasks: await listExistingTasks(),
   });
@@ -48,7 +48,7 @@ export function createPlanAgentGraph({
 
   const routeAfterReview = (state) => {
     if (state.review?.approved) return END;
-    if (state.iteration < state.maxIterations) return "planner_agent";
+    if (state.iteration < boundedMaxIterations) return "planner_agent";
     return END;
   };
 
@@ -74,7 +74,6 @@ export async function generateAgentPlan(input, dependencies = {}) {
     goal: input.goal,
     durationDays: input.durationDays,
     provider: input.provider ?? process.env.AI_PROVIDER ?? "gemini",
-    maxIterations: dependencies.maxIterations ?? 2,
   });
 
   if (!result.review?.approved) {
