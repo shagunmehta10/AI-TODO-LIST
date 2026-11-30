@@ -16,6 +16,21 @@ export const taskRepository = {
     return created;
   },
 
+  async updateCompletion(id, completed) {
+    const [updated] = await db
+      .update(todosTable)
+      .set({ completed, updatedAt: new Date() })
+      .where(eq(todosTable.id, id))
+      .returning({
+        id: todosTable.id,
+        todo: todosTable.todo,
+        completed: todosTable.completed,
+        updatedAt: todosTable.updatedAt,
+      });
+
+    return updated ?? { message: "No task found with that ID." };
+  },
+
   async deleteById(id) {
     const [deleted] = await db
       .delete(todosTable)
