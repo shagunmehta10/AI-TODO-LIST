@@ -1,6 +1,6 @@
 # TaskMind AI
 
-TaskMind AI is an AI-assisted productivity and task-management application. The current development branch contains a Node.js API, PostgreSQL persistence through Drizzle ORM, reusable task services, and a CLI Gemini prototype. The Angular client and agent workflows are planned next.
+TaskMind AI is an AI-assisted productivity and task-management application. The current development branch contains a Node.js API, PostgreSQL persistence through Drizzle ORM, reusable task services, and a CLI Gemini prototype. The Angular 22 client is being built in `frontend/`. It provides a responsive task dashboard connected to the REST API. Agent workflows and AI chat are the next milestones.
 
 ## Requirements
 
@@ -76,3 +76,32 @@ pnpm test:gemini
 ```
 
 Never commit `.env`, API keys, or database credentials.
+
+## Angular frontend
+
+The Angular application is in the `frontend/` directory and uses its own dependency manifest so the backend dependencies remain isolated.
+
+1. In one terminal, start the API from the repository root:
+
+   ```bash
+   pnpm install
+   pnpm start
+   ```
+
+2. In another terminal, start the Angular client:
+
+   ```bash
+   cd frontend
+   pnpm install
+   pnpm start
+   ```
+
+3. Open `http://localhost:4200`. The Angular dev-server proxy forwards `/api` requests to `http://localhost:3000`.
+
+Build the frontend for production from `frontend/`:
+
+```bash
+pnpm build
+```
+
+The browser dashboard currently supports listing, creating, searching, and deleting tasks. AI chat is not connected to the web UI yet.
