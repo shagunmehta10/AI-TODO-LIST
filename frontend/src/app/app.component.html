@@ -23,8 +23,8 @@
 
       <section class="summary-grid" aria-label="Task summary">
         <article class="summary-card total-card"><div class="summary-top"><span>Total tasks</span><span class="summary-icon">▤</span></div><div class="summary-value">{{ tasks.length }}</div><div class="summary-foot">In your workspace</div></article>
-        <article class="summary-card focus-card"><div class="summary-top"><span>Ready to focus</span><span class="summary-icon">◷</span></div><div class="summary-value">{{ tasks.length }}</div><div class="summary-foot">Tasks waiting for you</div></article>
-        <article class="summary-card calm-card"><div class="summary-top"><span>Small steps</span><span class="summary-icon">✳</span></div><div class="summary-value">1<span class="value-unit"> at a time</span></div><div class="summary-foot">Progress over pressure</div></article>
+        <article class="summary-card focus-card"><div class="summary-top"><span>Remaining</span><span class="summary-icon">◷</span></div><div class="summary-value">{{ remainingCount }}</div><div class="summary-foot">Still on your list</div></article>
+        <article class="summary-card calm-card"><div class="summary-top"><span>Completed</span><span class="summary-icon">✳</span></div><div class="summary-value">{{ completedCount }}<span class="value-unit"> / {{ tasks.length }}</span></div><div class="summary-foot">{{ completionPercent }}% of tasks finished</div></article>
       </section>
 
       <section class="assistant-panel" id="assistant">
@@ -56,7 +56,12 @@
         <form class="add-task-form" (ngSubmit)="addTask()"><span class="add-icon" aria-hidden="true">＋</span><input name="newTask" [(ngModel)]="newTask" maxlength="500" placeholder="What needs your attention?" aria-label="New task" required><button type="submit" [disabled]="!newTask.trim() || saving"><span *ngIf="!saving">Add task <span aria-hidden="true">↗</span></span><span *ngIf="saving">Adding...</span></button></form>
         <div *ngIf="errorMessage" class="notice error-notice" role="alert">{{ errorMessage }}</div><div *ngIf="successMessage" class="notice success-notice" role="status">{{ successMessage }}</div>
         <div class="task-list" aria-live="polite"><div *ngIf="loading" class="loading-state"><span class="loader"></span><span>Gathering your tasks...</span></div><div *ngIf="!loading && tasks.length === 0" class="empty-state"><div class="empty-illustration"><span>✳</span></div><h3>{{ searchQuery ? 'No matching tasks' : 'A fresh start.' }}</h3><p>{{ searchQuery ? 'Try another search, or clear the filter.' : 'Your list is clear. Add a task above and take the first small step.' }}</p><button *ngIf="searchQuery" type="button" class="text-button" (click)="clearSearch()">Clear search</button></div>
-          <article class="task-row" *ngFor="let task of tasks; trackBy: trackTask"><span class="task-bullet" aria-hidden="true"></span><div class="task-copy"><p>{{ task.todo }}</p><span>Added to your list</span></div><span class="task-id">#{{ task.id }}</span><button class="delete-button" type="button" (click)="deleteTask(task)" [disabled]="deletingId === task.id" [attr.aria-label]="'Delete ' + task.todo" title="Delete task"><span *ngIf="deletingId !== task.id">⌫</span><span *ngIf="deletingId === task.id">…</span></button></article>
+          <article class="task-row" *ngFor="let task of tasks; trackBy: trackTask" [class.task-completed]="task.completed">
+            <button class="completion-button" type="button" (click)="toggleTaskCompletion(task)" [disabled]="updatingCompletionId === task.id" [class.is-complete]="task.completed" [attr.aria-label]="(task.completed ? 'Mark active: ' : 'Mark complete: ') + task.todo" [attr.aria-pressed]="!!task.completed" title="Toggle completion"><span *ngIf="task.completed">✓</span></button>
+            <div class="task-copy"><p>{{ task.todo }}</p><span>{{ task.completed ? "Completed" : "Added to your list" }}</span></div>
+            <span class="task-id">#{{ task.id }}</span>
+            <button class="delete-button" type="button" (click)="deleteTask(task)" [disabled]="deletingId === task.id" [attr.aria-label]="'Delete ' + task.todo" title="Delete task"><span *ngIf="deletingId !== task.id">⌫</span><span *ngIf="deletingId === task.id">…</span></button>
+          </article>
         </div><footer class="panel-footer"><span>Showing {{ tasks.length }} {{ tasks.length === 1 ? 'task' : 'tasks' }}</span><span>Made for meaningful work <span class="footer-spark">✳</span></span></footer>
       </section>
       <footer class="page-footer"><span>© 2026 TaskMind AI</span><span>Less overwhelm. More intention.</span></footer>

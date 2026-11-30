@@ -82,7 +82,7 @@ export function createApiServer({ repository, service, allowedOrigin = "", planG
       }
       corsHeaders["access-control-allow-origin"] = allowedOrigin;
       corsHeaders["vary"] = "Origin";
-      corsHeaders["access-control-allow-methods"] = "GET, POST, DELETE, OPTIONS";
+      corsHeaders["access-control-allow-methods"] = "GET, POST, PATCH, DELETE, OPTIONS";
       corsHeaders["access-control-allow-headers"] = "Content-Type";
     }
     if (request.method === "OPTIONS") {
@@ -127,6 +127,17 @@ export function createApiServer({ repository, service, allowedOrigin = "", planG
           created.push(await taskService.createTask(todo));
         }
         sendJson(response, 201, { tasks: created, count: created.length }, corsHeaders);
+        return;
+      }
+      const completionMatch = path.match(/^\/api\/tasks\/(\d+)$/);
+      if (request.method === "PATCH" && completionMatch) {
+        const body = await readJsonBody(request);
+        const task = await taskService.setTaskCompletion(completionMatch[1], body.completed);
+        if (task?.message) {
+          sendJson(response, 404, { error: task.message }, corsHeaders);
+          return;
+        }
+        sendJson(response, 200, { task }, corsHeaders);
         return;
       }
       const deleteMatch = path.match(/^\/api\/tasks\/(\d+)$/);

@@ -8,9 +8,15 @@ function createRepository() {
   return {
     async list() { return [...tasks]; },
     async create(todo) {
-      const task = { id: nextId++, todo };
+      const task = { id: nextId++, todo, completed: false };
       tasks.push(task);
       return task;
+    },
+    async updateCompletion(id, completed) {
+      const task = tasks.find((item) => item.id === id);
+      if (!task) return { message: "No task found with that ID." };
+      task.completed = completed;
+      return { ...task };
     },
     async deleteById(id) {
       const index = tasks.findIndex((task) => task.id === id);
@@ -52,7 +58,7 @@ test("task API supports create, list, search and delete", async () => {
     });
     assert.equal(createdResponse.status, 201);
     const { task } = await createdResponse.json();
-    assert.deepEqual(task, { id: 1, todo: "Practice DSA daily" });
+    assert.deepEqual(task, { id: 1, todo: "Practice DSA daily", completed: false });
 
     const listResponse = await fetch(`${baseUrl}/api/tasks`);
     assert.deepEqual((await listResponse.json()).tasks, [task]);
@@ -65,6 +71,36 @@ test("task API supports create, list, search and delete", async () => {
 
     const emptyResponse = await fetch(`${baseUrl}/api/tasks`);
     assert.deepEqual((await emptyResponse.json()).tasks, []);
+  });
+});
+
+test("task API updates completion and validates the request", async () => {
+  await withServer(async (baseUrl) => {
+    const created = await fetch(`${baseUrl}/api/tasks`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ todo: "Finish API tests" }),
+    });
+    const { task } = await created.json();
+    const updated = await fetch(`${baseUrl}/api/tasks/${task.id}`, {
+      method: "PATCH", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ completed: true }),
+    });
+    assert.equal(updated.status, 200);
+    const updatedBody = await updated.json();
+    assert.equal(updatedBody.task.completed, true);
+    assert.equal(updatedBody.task.todo, task.todo);
+    const list = await fetch(`${baseUrl}/api/tasks`);
+    assert.equal((await list.json()).tasks[0].completed, true);
+    const invalid = await fetch(`${baseUrl}/api/tasks/${task.id}`, {
+      method: "PATCH", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ completed: "yes" }),
+    });
+    assert.equal(invalid.status, 400);
+    const missing = await fetch(`${baseUrl}/api/tasks/999`, {
+      method: "PATCH", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ completed: true }),
+    });
+    assert.equal(missing.status, 404);
   });
 });
 
@@ -184,8 +220,8 @@ test("approving a plan saves tasks only after explicit approval", async () => {
     const result = await response.json();
     assert.equal(result.count, 2);
     assert.deepEqual(result.tasks, [
-      { id: 1, todo: "[Day 1 · high · 45 min] Review arrays" },
-      { id: 2, todo: "[Day 2 · medium · 60 min] Practice Node.js" },
+      { id: 1, todo: "[Day 1 · high · 45 min] Review arrays", completed: false },
+      { id: 2, todo: "[Day 2 · medium · 60 min] Practice Node.js", completed: false },
     ]);
     const list = await fetch(`${baseUrl}/api/tasks`);
     assert.equal((await list.json()).tasks.length, 2);
