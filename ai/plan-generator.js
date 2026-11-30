@@ -130,31 +130,52 @@ async function generateGeminiPlan({ goal, durationDays }, dependencies = {}) {
     throw error;
   }
 
-  const { GoogleGenerativeAI } = await import("@google/generative-ai");
-  const client = dependencies.aiClientFactory
-    ? dependencies.aiClientFactory(process.env.GEMINI_API_KEY)
-    : new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-  const model = client.getGenerativeModel({
-    model: process.env.GEMINI_MODEL ?? "gemini-2.5-flash",
-    tools: [{ functionDeclarations: GEMINI_TOOL_DECLARATIONS }],
-    systemInstruction: GEMINI_AGENT_INSTRUCTIONS,
-    generationConfig: { temperature: 0.2 },
-  });
-  const chat = model.startChat();
+  const model = process.env.GEMINI_MODEL ?? "gemini-2.5-flash";
+  const fetchImpl = dependencies.fetch ?? globalThis.fetch;
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const context = {
     durationDays,
     listExistingTasks: dependencies.listExistingTasks ?? (async () => []),
     existingTasks: null,
     proposedPlan: null,
   };
-
-  let result = await chat.sendMessage(
-    `User goal: ${goal}\nAvailable preparation time: ${durationDays} days. Build a practical plan proposal.`,
-  );
+  const contents = [{
+    role: "user",
+    parts: [{ text: `User goal: ${goal}\nAvailable preparation time: ${durationDays} days. Build a practical plan proposal.` }],
+  }];
 
   for (let turn = 0; turn < 6; turn += 1) {
-    const calls = result.response.functionCalls() ?? [];
+    const response = await fetchImpl(endpoint, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-goog-api-key": process.env.GEMINI_API_KEY,
+      },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: GEMINI_AGENT_INSTRUCTIONS }] },
+        contents,
+        tools: [{ functionDeclarations: GEMINI_TOOL_DECLARATIONS }],
+        generationConfig: { temperature: 0.2 },
+      }),
+    });
+
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = new Error(payload.error?.message || "Gemini request failed. Please try again.");
+      error.statusCode = response.status === 429 ? 429 : response.status >= 500 ? 502 : 400;
+      throw error;
+    }
+
+    const candidate = payload.candidates?.[0];
+    const modelContent = candidate?.content;
+    const calls = (modelContent?.parts ?? [])
+      .filter((part) => part.functionCall)
+      .map((part) => part.functionCall);
+
     if (calls.length === 0) break;
+
+    // Preserve the model's function-call turn before replying with tool results.
+    contents.push(modelContent);
 
     // Run the read-only context tool before plan submission, even if Gemini returns both together.
     calls.sort((left, right) => {
@@ -165,15 +186,20 @@ async function generateGeminiPlan({ goal, durationDays }, dependencies = {}) {
 
     const functionResponses = [];
     for (const call of calls) {
-      let response;
+      let toolResult;
       try {
-        response = await executeGeminiTool(call.name, call.args ?? {}, context);
+        toolResult = await executeGeminiTool(call.name, call.args ?? {}, context);
       } catch (error) {
-        response = { error: error.message || "Tool execution failed." };
+        toolResult = { error: error.message || "Tool execution failed." };
       }
-      functionResponses.push({ functionResponse: { name: call.name, response } });
+      functionResponses.push({
+        functionResponse: {
+          name: call.name,
+          response: toolResult,
+        },
+      });
     }
-    result = await chat.sendMessage(functionResponses);
+    contents.push({ role: "user", parts: functionResponses });
   }
 
   if (!context.proposedPlan) {
