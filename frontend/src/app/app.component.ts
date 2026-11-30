@@ -3,7 +3,7 @@ import { ChangeDetectorRef, Component, OnInit, inject } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { HttpErrorResponse } from "@angular/common/http";
 import { Task } from "./task.model";
-import { TaskService } from "./task.service";
+import { GeneratedPlan, PlannedTask, TaskService } from "./task.service";
 
 @Component({
   selector: "app-root",
@@ -25,10 +25,14 @@ export class AppComponent implements OnInit {
   deletingId: number | null = null;
   errorMessage = "";
   successMessage = "";
-
-  get completedCount(): number {
-    return 0;
-  }
+  assistantGoal = "";
+  durationDays = 10;
+  provider: "gemini" | "openai" = "gemini";
+  planning = false;
+  approving = false;
+  plan: GeneratedPlan | null = null;
+  planError = "";
+  planSuccess = "";
 
   get greeting(): string {
     const hour = new Date().getHours();
@@ -37,9 +41,7 @@ export class AppComponent implements OnInit {
     return "Good evening";
   }
 
-  ngOnInit(): void {
-    this.loadTasks();
-  }
+  ngOnInit(): void { this.loadTasks(); }
 
   loadTasks(): void {
     this.loading = true;
@@ -57,7 +59,6 @@ export class AppComponent implements OnInit {
   addTask(): void {
     const todo = this.newTask.trim();
     if (!todo || this.saving) return;
-
     this.saving = true;
     this.errorMessage = "";
     this.successMessage = "";
@@ -78,11 +79,7 @@ export class AppComponent implements OnInit {
 
   searchTasks(): void {
     const query = this.searchQuery.trim();
-    if (!query) {
-      this.loadTasks();
-      return;
-    }
-
+    if (!query) { this.loadTasks(); return; }
     this.loading = true;
     this.errorMessage = "";
     this.taskService.search(query).subscribe({
@@ -95,15 +92,11 @@ export class AppComponent implements OnInit {
     });
   }
 
-  clearSearch(): void {
-    this.searchQuery = "";
-    this.loadTasks();
-  }
+  clearSearch(): void { this.searchQuery = ""; this.loadTasks(); }
 
   deleteTask(task: Task): void {
     const confirmed = window.confirm(`Delete "${task.todo}"?`);
     if (!confirmed || this.deletingId !== null) return;
-
     this.deletingId = task.id;
     this.errorMessage = "";
     this.successMessage = "";
@@ -121,14 +114,68 @@ export class AppComponent implements OnInit {
     });
   }
 
-  trackTask(_index: number, task: Task): number {
-    return task.id;
+  generatePlan(): void {
+    const goal = this.assistantGoal.trim();
+    if (goal.length < 8 || this.planning) return;
+    this.planning = true;
+    this.planError = "";
+    this.planSuccess = "";
+    this.plan = null;
+    this.taskService.generatePlan(goal, Number(this.durationDays), this.provider).subscribe({
+      next: (plan) => {
+        this.plan = plan;
+        this.planning = false;
+        this.changeDetector.markForCheck();
+      },
+      error: (error: unknown) => {
+        this.planning = false;
+        this.planError = this.errorText(error, "We couldn't create a plan. Check your AI provider settings.");
+        this.changeDetector.markForCheck();
+      }
+    });
+  }
+
+  approvePlan(): void {
+    if (!this.plan || this.approving) return;
+    this.approving = true;
+    this.planError = "";
+    this.planSuccess = "";
+    this.taskService.approvePlan(this.plan.tasks).subscribe({
+      next: (result) => {
+        this.tasks = [...result.tasks, ...this.tasks];
+        this.approving = false;
+        this.planSuccess = `${result.count} tasks added to your workspace.`;
+        this.plan = null;
+        this.assistantGoal = "";
+        this.changeDetector.markForCheck();
+      },
+      error: (error: unknown) => {
+        this.approving = false;
+        this.planError = this.errorText(error, "We couldn't save the approved plan.");
+        this.changeDetector.markForCheck();
+      }
+    });
+  }
+
+  discardPlan(): void {
+    this.plan = null;
+    this.planError = "";
+    this.planSuccess = "Plan discarded. No tasks were added.";
+  }
+
+  trackTask(_index: number, task: Task): number { return task.id; }
+
+  private errorText(error: unknown, fallback: string): string {
+    if (error instanceof HttpErrorResponse) {
+      const response = error.error as { error?: string } | null;
+      return response?.error || fallback;
+    }
+    return fallback;
   }
 
   private handleError(error: unknown, fallback: string): void {
     this.loading = false;
-    const response = error instanceof HttpErrorResponse ? error.error as { error?: string } : null;
-    this.errorMessage = response?.error || fallback;
+    this.errorMessage = this.errorText(error, fallback);
     this.changeDetector.markForCheck();
   }
 }
