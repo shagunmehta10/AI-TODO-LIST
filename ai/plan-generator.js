@@ -220,11 +220,11 @@ function parseJson(text) {
 }
 
 export async function generatePlan(
-  { goal, durationDays, provider = process.env.AI_PROVIDER ?? "gemini" },
+  { goal, durationDays, provider = process.env.AI_PROVIDER ?? "gemini", reviewFeedback = "" },
   dependencies = {},
 ) {
   if (provider === "gemini") {
-    return generateGeminiPlan({ goal, durationDays }, dependencies);
+    return generateGeminiPlan({ goal, durationDays, reviewFeedback }, dependencies);
   }
 
   const prompt = `${PLAN_INSTRUCTIONS}\nUser goal: ${goal}\nAvailable preparation time: ${durationDays} days.\nCreate a plan now.`;
