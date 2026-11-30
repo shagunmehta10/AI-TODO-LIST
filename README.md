@@ -1,6 +1,6 @@
 # TaskMind AI
 
-TaskMind AI is an AI-assisted productivity and task-management application. The current development branch contains a Node.js API, PostgreSQL persistence through Drizzle ORM, reusable task services, and a CLI Gemini prototype. The Angular 22 client is being built in `frontend/`. It provides a responsive task dashboard connected to the REST API. Agent workflows and AI chat are the next milestones.
+TaskMind AI is an AI-assisted productivity and task-management application. The development branch contains a Node.js API, PostgreSQL persistence through Drizzle ORM, reusable task services, a Gemini-powered AI planner with native function calling, and an Angular 22 client.
 
 ## Requirements
 
@@ -51,10 +51,22 @@ TaskMind AI is an AI-assisted productivity and task-management application. The 
 | GET | `/api/tasks/search?q=term` | Search tasks |
 | POST | `/api/tasks` | Create a task with JSON `{"todo":"..." }` |
 | DELETE | `/api/tasks/:id` | Delete a task |
-| POST | `/api/ai/plan` | Generate a structured plan for review (does not save tasks) |
+| POST | `/api/ai/plan` | Generate a structured plan proposal (does not save tasks) |
 | POST | `/api/ai/plan/approve` | Validate and save explicitly approved plan tasks |
 
 Successful task creation returns HTTP 201. Invalid input returns HTTP 400, missing tasks return HTTP 404, and unexpected server failures return HTTP 500.
+
+## Gemini function-calling workflow
+
+The Gemini planner uses native function declarations and a multi-turn tool loop:
+
+1. Gemini calls `list_existing_tasks`; the backend executes this read-only tool against the task service.
+2. Gemini uses the returned context to avoid exact duplicate task titles.
+3. Gemini calls `submit_plan`; the backend validates the summary, task count, day range, priority, estimates, reasons, and duplicate titles.
+4. The validated proposal is returned to Angular but remains in memory only for that request.
+5. Tasks are persisted only when the user explicitly invokes `POST /api/ai/plan/approve`.
+
+Tool execution is allow-listed in backend code. The model cannot execute arbitrary code or write directly to the database. The OpenAI provider continues to use its structured JSON response path; Gemini currently uses native function calling.
 
 ## CLI prototype
 
