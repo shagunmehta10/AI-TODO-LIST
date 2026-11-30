@@ -76,6 +76,7 @@ test("deletes a task by ID", async () => {
   assert.deepEqual(await service.deleteTask(1), {
     id: 1,
     todo: "Practice DSA",
+    completed: false,
   });
   assert.deepEqual(await service.listTasks(), []);
 });
