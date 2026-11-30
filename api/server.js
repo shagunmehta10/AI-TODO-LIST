@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { URL } from "node:url";
 import { createTaskService } from "../lib/task-service.js";
 import { ValidationError } from "../lib/task-validation.js";
+import { generatePlan } from "../ai/plan-generator.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -21,13 +22,10 @@ async function readJsonBody(request) {
       throw error;
     }
   }
-
   if (!body) return {};
   try {
     const parsed = JSON.parse(body);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      throw new Error("JSON body must be an object.");
-    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
     return parsed;
   } catch {
     const error = new Error("Request body must contain valid JSON.");
@@ -36,14 +34,47 @@ async function readJsonBody(request) {
   }
 }
 
-export function createApiServer({ repository, service, allowedOrigin = "" } = {}) {
+function validatePlanRequest(body) {
+  const goal = typeof body.goal === "string" ? body.goal.trim() : "";
+  const durationDays = Number(body.durationDays);
+  const provider = body.provider ?? process.env.AI_PROVIDER ?? "gemini";
+  if (goal.length < 8 || goal.length > 1000) {
+    throw new ValidationError("Please describe your goal using 8 to 1,000 characters.");
+  }
+  if (!Number.isInteger(durationDays) || durationDays < 1 || durationDays > 30) {
+    throw new ValidationError("Choose a timeline between 1 and 30 days.");
+  }
+  if (!["gemini", "openai"].includes(provider)) {
+    throw new ValidationError("Choose Gemini or OpenAI as the AI provider.");
+  }
+  return { goal, durationDays, provider };
+}
+
+function validateApprovalTasks(value) {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 12) {
+    throw new ValidationError("Approve between 1 and 12 tasks.");
+  }
+  return value.map((task) => {
+    const title = typeof task?.title === "string" ? task.title.trim() : "";
+    const day = Number(task?.day);
+    const estimatedMinutes = Number(task?.estimatedMinutes);
+    const priority = String(task?.priority ?? "").toLowerCase();
+    if (!title || title.length > 160 || !Number.isInteger(day) || day < 1 || day > 30 ||
+        !["high", "medium", "low"].includes(priority) ||
+        !Number.isInteger(estimatedMinutes) || estimatedMinutes < 15 || estimatedMinutes > 180) {
+      throw new ValidationError("One or more approved tasks have invalid details.");
+    }
+    return { title, day, priority, estimatedMinutes };
+  });
+}
+
+export function createApiServer({ repository, service, allowedOrigin = "", planGenerator = generatePlan } = {}) {
   const taskService = service ?? createTaskService(repository);
   if (!taskService) throw new Error("A task service or repository is required.");
 
   return createServer(async (request, response) => {
     const origin = request.headers.origin;
     const corsHeaders = {};
-
     if (origin) {
       if (!allowedOrigin || origin !== allowedOrigin) {
         sendJson(response, 403, { error: "Origin is not allowed." });
@@ -54,7 +85,6 @@ export function createApiServer({ repository, service, allowedOrigin = "" } = {}
       corsHeaders["access-control-allow-methods"] = "GET, POST, DELETE, OPTIONS";
       corsHeaders["access-control-allow-headers"] = "Content-Type";
     }
-
     if (request.method === "OPTIONS") {
       response.writeHead(204, corsHeaders);
       response.end();
@@ -63,31 +93,40 @@ export function createApiServer({ repository, service, allowedOrigin = "" } = {}
 
     const url = new URL(request.url ?? "/", "http://localhost");
     const path = url.pathname;
-
     try {
       if (request.method === "GET" && path === "/api/health") {
         sendJson(response, 200, { status: "ok", service: "taskmind-api" }, corsHeaders);
         return;
       }
-
       if (request.method === "GET" && path === "/api/tasks") {
         sendJson(response, 200, { tasks: await taskService.listTasks() }, corsHeaders);
         return;
       }
-
       if (request.method === "GET" && path === "/api/tasks/search") {
-        const search = url.searchParams.get("q");
-        sendJson(response, 200, { tasks: await taskService.searchTasks(search) }, corsHeaders);
+        sendJson(response, 200, { tasks: await taskService.searchTasks(url.searchParams.get("q")) }, corsHeaders);
         return;
       }
-
       if (request.method === "POST" && path === "/api/tasks") {
-        const body = await readJsonBody(request);
-        const task = await taskService.createTask(body.todo);
+        const task = await taskService.createTask((await readJsonBody(request)).todo);
         sendJson(response, 201, { task }, corsHeaders);
         return;
       }
-
+      if (request.method === "POST" && path === "/api/ai/plan") {
+        const input = validatePlanRequest(await readJsonBody(request));
+        const plan = await planGenerator(input);
+        sendJson(response, 200, { plan }, corsHeaders);
+        return;
+      }
+      if (request.method === "POST" && path === "/api/ai/plan/approve") {
+        const tasks = validateApprovalTasks((await readJsonBody(request)).tasks);
+        const created = [];
+        for (const task of tasks) {
+          const todo = `[Day ${task.day} · ${task.priority} · ${task.estimatedMinutes} min] ${task.title}`;
+          created.push(await taskService.createTask(todo));
+        }
+        sendJson(response, 201, { tasks: created, count: created.length }, corsHeaders);
+        return;
+      }
       const deleteMatch = path.match(/^\/api\/tasks\/(\d+)$/);
       if (request.method === "DELETE" && deleteMatch) {
         const result = await taskService.deleteTask(deleteMatch[1]);
@@ -98,7 +137,6 @@ export function createApiServer({ repository, service, allowedOrigin = "" } = {}
         sendJson(response, 200, { task: result }, corsHeaders);
         return;
       }
-
       sendJson(response, 404, { error: "Route not found." }, corsHeaders);
     } catch (error) {
       const statusCode = error.statusCode ?? (error instanceof ValidationError ? 400 : 500);
