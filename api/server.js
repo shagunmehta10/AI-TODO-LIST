@@ -113,7 +113,9 @@ export function createApiServer({ repository, service, allowedOrigin = "", planG
       }
       if (request.method === "POST" && path === "/api/ai/plan") {
         const input = validatePlanRequest(await readJsonBody(request));
-        const plan = await planGenerator(input);
+        const plan = await planGenerator(input, {
+          listExistingTasks: () => taskService.listTasks(),
+        });
         sendJson(response, 200, { plan }, corsHeaders);
         return;
       }
