@@ -1,4 +1,4 @@
-name: TaskMind CI # Includes RAG embedding-role validation
+name: TaskMind CI # Includes current Gemini RAG embedding configuration validation
 
 on:
   push:
