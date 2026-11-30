@@ -23,6 +23,7 @@ export class AppComponent implements OnInit {
   loading = true;
   saving = false;
   deletingId: number | null = null;
+  updatingCompletionId: number | null = null;
   errorMessage = "";
   successMessage = "";
   assistantGoal = "";
@@ -33,6 +34,12 @@ export class AppComponent implements OnInit {
   plan: GeneratedPlan | null = null;
   planError = "";
   planSuccess = "";
+
+  get completedCount(): number { return this.tasks.filter((task) => task.completed).length; }
+
+  get remainingCount(): number { return this.tasks.filter((task) => !task.completed).length; }
+
+  get completionPercent(): number { return this.tasks.length ? Math.round((this.completedCount / this.tasks.length) * 100) : 0; }
 
   get greeting(): string {
     const hour = new Date().getHours();
@@ -64,7 +71,7 @@ export class AppComponent implements OnInit {
     this.successMessage = "";
     this.taskService.create(todo).subscribe({
       next: (task) => {
-        this.tasks = [task, ...this.tasks];
+        this.tasks = [{ ...task, completed: task.completed ?? false }, ...this.tasks];
         this.newTask = "";
         this.saving = false;
         this.successMessage = "Task added to your list.";
@@ -93,6 +100,26 @@ export class AppComponent implements OnInit {
   }
 
   clearSearch(): void { this.searchQuery = ""; this.loadTasks(); }
+
+  toggleTaskCompletion(task: Task): void {
+    if (this.updatingCompletionId !== null) return;
+    const completed = !task.completed;
+    this.updatingCompletionId = task.id;
+    this.errorMessage = "";
+    this.successMessage = "";
+    this.taskService.setCompletion(task.id, completed).subscribe({
+      next: (updated) => {
+        this.tasks = this.tasks.map((item) => item.id === task.id ? { ...item, ...updated } : item);
+        this.updatingCompletionId = null;
+        this.successMessage = completed ? "Task completed. Nice work!" : "Task moved back to your active list.";
+        this.changeDetector.markForCheck();
+      },
+      error: (error: unknown) => {
+        this.updatingCompletionId = null;
+        this.handleError(error, "We couldn't update that task.");
+      }
+    });
+  }
 
   deleteTask(task: Task): void {
     const confirmed = window.confirm(`Delete "${task.todo}"?`);
