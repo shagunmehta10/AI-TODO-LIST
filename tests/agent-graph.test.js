@@ -107,3 +107,23 @@ test("approved agent plan includes workflow metadata for the UI", async () => {
   assert.equal(result.agentWorkflow.attempts, 1);
   assert.equal(result.review.approved, true);
 });
+
+test("RAG retrieval context is loaded and passed to Planner and Reviewer", async () => {
+  const history = [{ id: 7, todo: "Complete two mock interviews", completed: true, similarity: 0.91 }];
+  let plannerContext;
+  let reviewerContext;
+  const graph = createPlanAgentGraph({
+    listExistingTasks: async () => [],
+    retrieveRelevantTasks: async ({ goal, limit }) => {
+      assert.equal(goal, "Prepare for an interview");
+      assert.equal(limit, 5);
+      return history;
+    },
+    planner: async (input) => { plannerContext = input.retrievedTasks; return samplePlan(); },
+    reviewer: async (input) => { reviewerContext = input.retrievedTasks; return { approved: true, feedback: "Grounded plan.", issues: [] }; },
+  });
+  const result = await graph.invoke({ goal: "Prepare for an interview", durationDays: 3, provider: "gemini" });
+  assert.deepEqual(plannerContext, history);
+  assert.deepEqual(reviewerContext, history);
+  assert.deepEqual(result.retrievedTasks, history);
+});
