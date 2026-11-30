@@ -50,13 +50,13 @@ TaskMind AI is an AI-assisted productivity and task-management application. The 
 | GET | `/api/tasks` | List tasks |
 | GET | `/api/tasks/search?q=term` | Search tasks |
 | POST | `/api/tasks` | Create a task with JSON `{"todo":"..." }` |
-| DELETE | `/api/tasks/:id` | Delete a task |
+| PATCH | `/api/tasks/:id` | Update task completion with JSON `{"completed":true}` |\n| DELETE | `/api/tasks/:id` | Delete a task |
 | POST | `/api/ai/plan` | Generate a structured plan proposal (does not save tasks) |
 | POST | `/api/ai/plan/approve` | Validate and save explicitly approved plan tasks |
 
 Successful task creation returns HTTP 201. Invalid input returns HTTP 400, missing tasks return HTTP 404, and unexpected server failures return HTTP 500.
 
-## Gemini function-calling workflow
+## Task completion\n\nTasks include a persisted `completed` boolean. The `PATCH /api/tasks/:id` endpoint accepts `{ "completed": true }` or `false`, validates the value, and updates `updated_at`. The Angular task list exposes an accessible completion toggle and derives remaining, completed, and completion-percentage summaries from the loaded task data. Existing rows are migrated with `completed = false`.\n\n## Gemini function-calling workflow
 
 The Gemini planner uses native function declarations and a multi-turn tool loop:
 
@@ -121,4 +121,4 @@ Build the frontend for production from `frontend/`:
 pnpm build
 ```
 
-The browser dashboard supports listing, creating, searching, and deleting tasks, plus an AI planning assistant. The assistant generates a structured proposal using Gemini or OpenAI; it never writes generated tasks automatically. The user reviews the proposal and explicitly approves it before tasks are persisted.
+The browser dashboard supports listing, creating, searching, completing, and deleting tasks. Completion state is stored in PostgreSQL and reflected in live workspace summaries. The AI planning assistant generates a structured proposal using Gemini or OpenAI; it never writes generated tasks automatically. The user reviews the proposal and explicitly approves it before tasks are persisted. The assistant generates a structured proposal using Gemini or OpenAI; it never writes generated tasks automatically. The user reviews the proposal and explicitly approves it before tasks are persisted.
