@@ -103,7 +103,7 @@ test("approved agent plan includes workflow metadata for the UI", async () => {
   );
 
   assert.equal(result.agentWorkflow.status, "approved_for_user_review");
-  assert.deepEqual(result.agentWorkflow.agents, ["planner", "reviewer"]);
+  assert.deepEqual(result.agentWorkflow.agents, ["context", "retrieval", "planner", "reviewer"]);
   assert.equal(result.agentWorkflow.attempts, 1);
   assert.equal(result.review.approved, true);
 });
