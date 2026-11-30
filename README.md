@@ -1,6 +1,6 @@
 # TaskMind AI
 
-TaskMind AI is an AI-assisted productivity and task-management application. TaskMind AI is an AI productivity workspace built with an Angular 22 client, Node.js API, PostgreSQL, Drizzle ORM, and a multi-provider agent architecture. The AI planning workflow is orchestrated with LangGraph.js and separates planning from independent review.
+TaskMind AI is an AI productivity workspace built with an Angular 22 client, Node.js API, PostgreSQL, Drizzle ORM, and a multi-provider agent architecture. The AI planning workflow is orchestrated with LangGraph.js and separates planning from independent review.
 
 ## Requirements
 
@@ -138,4 +138,4 @@ Build the frontend for production from `frontend/`:
 pnpm build
 ```
 
-The browser dashboard supports listing, creating, searching, completing, and deleting tasks. Completion state is stored in PostgreSQL and reflected in live workspace summaries. The AI planning assistant generates a structured proposal using Gemini or OpenAI; it never writes generated tasks automatically. The user reviews the proposal and explicitly approves it before tasks are persisted. The assistant generates a structured proposal using Gemini or OpenAI; it never writes generated tasks automatically. The user reviews the proposal and explicitly approves it before tasks are persisted.
+The browser dashboard supports listing, creating, searching, completing, and deleting tasks. Completion state is stored in PostgreSQL and reflected in live workspace summaries. The AI planning assistant generates a structured proposal using Gemini or OpenAI; it never writes generated tasks automatically. The user reviews the proposal and explicitly approves it before tasks are persisted.
