@@ -29,6 +29,7 @@
     "drizzle-orm": "^0.45.2",
     "openai": "^6.42.0",
     "pg": "^8.21.0",
-    "readline-sync": "^1.4.10"
+    "readline-sync": "^1.4.10",
+    "@langchain/langgraph": "^1.7.5"
   }
 }
