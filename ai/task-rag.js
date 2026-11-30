@@ -7,6 +7,12 @@ function contentHash(value) {
   return createHash("sha256").update(String(value)).digest("hex");
 }
 
+function embeddingIdentity(provider, dependencies) {
+  if (provider === "gemini") return `gemini:${dependencies.geminiEmbeddingModel ?? process.env.GEMINI_EMBEDDING_MODEL ?? "gemini-embedding-001"}`;
+  if (provider === "openai") return `openai:${dependencies.openaiEmbeddingModel ?? process.env.OPENAI_EMBEDDING_MODEL ?? "text-embedding-3-small"}`;
+  throw new Error("Unsupported embedding provider. Choose Gemini or OpenAI.");
+}
+
 function toVectorLiteral(values) {
   if (!Array.isArray(values) || values.length !== VECTOR_DIMENSIONS ||
       values.some((value) => !Number.isFinite(value))) {
@@ -96,8 +102,10 @@ export function createTaskRagRetriever({ pool, ...dependencies } = {}) {
       [tasks.map((task) => task.id)],
     );
     const indexed = new Map((embeddingsResult.rows ?? []).map((row) => [row.task_id, row.content_hash]));
+    const identity = embeddingIdentity(provider, dependencies);
+    const hashTask = (task) => contentHash(`${identity}\\0${task.todo}`);
 
-    const missingTasks = tasks.filter((task) => indexed.get(task.id) !== contentHash(task.todo));
+    const missingTasks = tasks.filter((task) => indexed.get(task.id) !== hashTask(task));
     if (missingTasks.length) {
       const vectors = await createEmbeddings(missingTasks.map((task) => task.todo), provider, dependencies);
       if (vectors.length !== missingTasks.length) throw new Error("The embedding provider returned an incomplete batch.");
@@ -110,7 +118,7 @@ export function createTaskRagRetriever({ pool, ...dependencies } = {}) {
            SET content_hash = EXCLUDED.content_hash,
                embedding = EXCLUDED.embedding,
                updated_at = NOW()`,
-          [task.id, contentHash(task.todo), toVectorLiteral(vectors[index])],
+          [task.id, hashTask(task), toVectorLiteral(vectors[index])],
         );
       }
     }
