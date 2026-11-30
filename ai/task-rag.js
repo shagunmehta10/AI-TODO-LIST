@@ -21,7 +21,7 @@ function toVectorLiteral(values) {
   return `[${values.join(",")}]`;
 }
 
-async function createEmbeddings(texts, provider, dependencies) {
+async function createEmbeddings(texts, provider, dependencies, taskType = "RETRIEVAL_DOCUMENT") {
   if (provider === "gemini") {
     const apiKey = dependencies.geminiApiKey ?? process.env.GEMINI_API_KEY;
     if (!apiKey) {
@@ -41,6 +41,7 @@ async function createEmbeddings(texts, provider, dependencies) {
             model: `models/${model}`,
             content: { parts: [{ text }] },
             outputDimensionality: VECTOR_DIMENSIONS,
+            taskType,
           })),
         }),
       },
@@ -123,7 +124,7 @@ export function createTaskRagRetriever({ pool, ...dependencies } = {}) {
       }
     }
 
-    const [queryEmbedding] = await createEmbeddings([query], provider, dependencies);
+    const [queryEmbedding] = await createEmbeddings([query], provider, dependencies, "RETRIEVAL_QUERY");
     const queryVector = toVectorLiteral(queryEmbedding);
     const result = await pool.query(
       `SELECT t.id, t.todo, t.completed,
