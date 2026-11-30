@@ -4,7 +4,7 @@ import { taskRepository } from "./db/task-repository.js";
 import { createApiServer } from "./api/server.js";
 
 const port = Number(process.env.PORT ?? 3000);
-const allowedOrigin = process.env.FRONTEND_ORIGIN ?? "";
+const allowedOrigin = process.env.FRONTEND_ORIGIN ?? "http://localhost:4200";
 const server = createApiServer({ repository: taskRepository, allowedOrigin });
 
 server.listen(port, "0.0.0.0", () => {
