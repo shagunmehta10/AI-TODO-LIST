@@ -1,4 +1,4 @@
-name: TaskMind CI # Includes RAG workflow validation
+name: TaskMind CI # Includes RAG embedding-role validation
 
 on:
   push:
