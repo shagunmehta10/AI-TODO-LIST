@@ -2,7 +2,7 @@ name: TaskMind CI
 
 on:
   push:
-    branches: [main, ai-engineer-upgrade, native-gemini-function-calling, task-completion-management]
+    branches: [main, ai-engineer-upgrade, native-gemini-function-calling, task-completion-management, langgraph-agent-orchestration]
   pull_request:
     branches: [main]
 
