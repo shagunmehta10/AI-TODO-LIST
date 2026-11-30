@@ -2,7 +2,7 @@ name: TaskMind Frontend CI
 
 on:
   push:
-    branches: [ai-engineer-upgrade, task-completion-management]
+    branches: [ai-engineer-upgrade, task-completion-management, feature/taskmind-rag]
     paths:
       - "frontend/**"
       - ".github/workflows/frontend-ci.yml"
