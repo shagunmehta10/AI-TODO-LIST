@@ -6,10 +6,14 @@ const AgentState = Annotation.Root({
   goal: Annotation(),
   durationDays: Annotation(),
   provider: Annotation(),
-  existingTasks: Annotation({ default: () => [] }),
+  existingTasks: Annotation({
+    default: () => [],
+  }),
   plan: Annotation(),
   review: Annotation(),
-  iteration: Annotation({ default: () => 0 }),
+  iteration: Annotation({
+    default: () => 0,
+  }),
 });
 
 export function createPlanAgentGraph({
@@ -18,23 +22,37 @@ export function createPlanAgentGraph({
   reviewer = reviewPlan,
   maxIterations = 2,
 } = {}) {
-  const boundedMaxIterations = Number.isInteger(maxIterations) ? Math.max(1, Math.min(3, maxIterations)) : 2;
+  const boundedMaxIterations = Number.isInteger(maxIterations)
+    ? Math.max(1, Math.min(3, maxIterations))
+    : 2;
+
+  // Context Agent
   const loadContext = async () => ({
     existingTasks: await listExistingTasks(),
+    iteration: 0,
   });
 
+  // Planner Agent
   const plannerAgent = async (state) => {
-    const plan = await planner({
-      goal: state.goal,
-      durationDays: state.durationDays,
-      provider: state.provider,
-      reviewFeedback: state.review?.feedback ?? "",
-    }, {
-      listExistingTasks: async () => state.existingTasks,
-    });
-    return { plan, iteration: state.iteration + 1 };
+    const plan = await planner(
+      {
+        goal: state.goal,
+        durationDays: state.durationDays,
+        provider: state.provider,
+        reviewFeedback: state.review?.feedback ?? "",
+      },
+      {
+        listExistingTasks: async () => state.existingTasks,
+      },
+    );
+
+    return {
+      plan,
+      iteration: state.iteration + 1,
+    };
   };
 
+  // Reviewer Agent
   const reviewerAgent = async (state) => {
     const review = await reviewer({
       plan: state.plan,
@@ -43,12 +61,20 @@ export function createPlanAgentGraph({
       existingTasks: state.existingTasks,
       provider: state.provider,
     });
+
     return { review };
   };
 
+  // Conditional workflow routing
   const routeAfterReview = (state) => {
-    if (state.review?.approved) return END;
-    if (state.iteration < boundedMaxIterations) return "planner_agent";
+    if (state.review?.approved) {
+      return END;
+    }
+
+    if (state.iteration < boundedMaxIterations) {
+      return "planner_agent";
+    }
+
     return END;
   };
 
@@ -59,10 +85,14 @@ export function createPlanAgentGraph({
     .addEdge(START, "load_context")
     .addEdge("load_context", "planner_agent")
     .addEdge("planner_agent", "reviewer_agent")
-    .addConditionalEdges("reviewer_agent", routeAfterReview, { planner_agent: "planner_agent", [END]: END })
+    .addConditionalEdges("reviewer_agent", routeAfterReview, {
+      planner_agent: "planner_agent",
+      [END]: END,
+    })
     .compile();
 }
 
+// Generate and validate the agent plan
 export async function generateAgentPlan(input, dependencies = {}) {
   const graph = createPlanAgentGraph({
     listExistingTasks: dependencies.listExistingTasks,
@@ -70,6 +100,7 @@ export async function generateAgentPlan(input, dependencies = {}) {
     reviewer: dependencies.reviewer ?? reviewPlan,
     maxIterations: dependencies.maxIterations ?? 2,
   });
+
   const result = await graph.invoke({
     goal: input.goal,
     durationDays: input.durationDays,
@@ -78,10 +109,13 @@ export async function generateAgentPlan(input, dependencies = {}) {
 
   if (!result.review?.approved) {
     const error = new Error(
-      result.review?.feedback || "The Reviewer Agent could not approve a reliable plan. Please try again.",
+      result.review?.feedback ||
+        "The Reviewer Agent could not approve a reliable plan. Please try again.",
     );
+
     error.statusCode = 422;
     error.review = result.review;
+
     throw error;
   }
 
