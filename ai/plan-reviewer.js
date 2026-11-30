@@ -6,7 +6,7 @@ function normalizeTitle(value) {
 }
 
 function parseReview(raw) {
-  const cleaned = String(raw ?? "").trim()
+  const cleaned = (typeof raw === "string" ? raw : JSON.stringify(raw ?? {})).trim()
     .replace(/^```(?:json)?\s*/i, "")
     .replace(/\s*```$/, "");
   const parsed = JSON.parse(cleaned);
