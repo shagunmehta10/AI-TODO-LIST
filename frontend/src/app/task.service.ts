@@ -3,13 +3,22 @@ import { HttpClient, HttpParams } from "@angular/common/http";
 import { Observable, map } from "rxjs";
 import { Task } from "./task.model";
 
-interface TaskListResponse {
-  tasks: Task[];
+interface TaskListResponse { tasks: Task[]; }
+interface TaskResponse { task: Task; }
+export interface PlannedTask {
+  title: string;
+  day: number;
+  priority: "high" | "medium" | "low";
+  estimatedMinutes: number;
+  reason: string;
 }
-
-interface TaskResponse {
-  task: Task;
+export interface GeneratedPlan {
+  provider: "gemini" | "openai";
+  summary: string;
+  tasks: PlannedTask[];
 }
+interface PlanResponse { plan: GeneratedPlan; }
+interface ApprovedTasksResponse { tasks: Task[]; count: number; }
 
 @Injectable({ providedIn: "root" })
 export class TaskService {
@@ -19,18 +28,24 @@ export class TaskService {
   list(): Observable<Task[]> {
     return this.http.get<TaskListResponse>(this.apiUrl).pipe(map((response) => response.tasks));
   }
-
   search(query: string): Observable<Task[]> {
     const params = new HttpParams().set("q", query);
     return this.http.get<TaskListResponse>(`${this.apiUrl}/search`, { params })
       .pipe(map((response) => response.tasks));
   }
-
   create(todo: string): Observable<Task> {
     return this.http.post<TaskResponse>(this.apiUrl, { todo }).pipe(map((response) => response.task));
   }
-
   remove(id: number): Observable<Task> {
     return this.http.delete<TaskResponse>(`${this.apiUrl}/${id}`).pipe(map((response) => response.task));
+  }
+  generatePlan(goal: string, durationDays: number, provider: "gemini" | "openai"): Observable<GeneratedPlan> {
+    return this.http.post<PlanResponse>("/api/ai/plan", { goal, durationDays, provider })
+      .pipe(map((response) => response.plan));
+  }
+  approvePlan(tasks: PlannedTask[]): Observable<ApprovedTasksResponse> {
+    return this.http.post<ApprovedTasksResponse>("/api/ai/plan/approve", {
+      tasks: tasks.map(({ title, day, priority, estimatedMinutes }) => ({ title, day, priority, estimatedMinutes }))
+    });
   }
 }
