@@ -1,0 +1,132 @@
+import { createHash } from "node:crypto";
+
+const VECTOR_DIMENSIONS = 768;
+const MAX_TASKS_TO_INDEX = 500;
+
+function contentHash(value) {
+  return createHash("sha256").update(String(value)).digest("hex");
+}
+
+function toVectorLiteral(values) {
+  if (!Array.isArray(values) || values.length !== VECTOR_DIMENSIONS ||
+      values.some((value) => !Number.isFinite(value))) {
+    throw new Error("The embedding provider returned an invalid vector.");
+  }
+  return `[${values.join(",")}]`;
+}
+
+async function createEmbedding(text, provider, dependencies) {
+  if (provider === "gemini") {
+    const apiKey = dependencies.geminiApiKey ?? process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      const error = new Error("GEMINI_API_KEY is required for task-history retrieval.");
+      error.statusCode = 503;
+      throw error;
+    }
+    const model = dependencies.geminiEmbeddingModel ?? process.env.GEMINI_EMBEDDING_MODEL ?? "gemini-embedding-001";
+    const fetchImpl = dependencies.fetch ?? globalThis.fetch;
+    const response = await fetchImpl(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:embedContent`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
+        body: JSON.stringify({
+          model: `models/${model}`,
+          content: { parts: [{ text }] },
+          outputDimensionality: VECTOR_DIMENSIONS,
+        }),
+      },
+    );
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = new Error(payload.error?.message || "Gemini could not create a task-history embedding.");
+      error.statusCode = response.status === 429 ? 429 : response.status >= 500 ? 502 : 400;
+      throw error;
+    }
+    return payload.embedding?.values;
+  }
+
+  if (provider === "openai") {
+    const apiKey = dependencies.openaiApiKey ?? process.env.OPENAI_API_KEY;
+    if (!apiKey) {
+      const error = new Error("OPENAI_API_KEY is required for task-history retrieval.");
+      error.statusCode = 503;
+      throw error;
+    }
+    const createClient = dependencies.createOpenAIClient ?? (async () => {
+      const { default: OpenAI } = await import("openai");
+      return new OpenAI({ apiKey });
+    });
+    const client = await createClient();
+    const result = await client.embeddings.create({
+      model: dependencies.openaiEmbeddingModel ?? process.env.OPENAI_EMBEDDING_MODEL ?? "text-embedding-3-small",
+      input: text,
+      dimensions: VECTOR_DIMENSIONS,
+    });
+    return result.data?.[0]?.embedding;
+  }
+
+  throw new Error("Unsupported embedding provider. Choose Gemini or OpenAI.");
+}
+
+/**
+ * Creates a PostgreSQL/pgvector retriever over the user's existing task history.
+ * Changed task text is re-embedded; unchanged tasks reuse their stored vectors.
+ */
+export function createTaskRagRetriever({ pool, ...dependencies } = {}) {
+  if (!pool || typeof pool.query !== "function") {
+    throw new Error("A PostgreSQL pool is required for task-history RAG.");
+  }
+
+  return async function retrieveRelevantTasks({ goal, provider = process.env.AI_PROVIDER ?? "gemini", limit = 5 } = {}) {
+    const query = String(goal ?? "").trim();
+    if (query.length < 3) return [];
+    const boundedLimit = Math.max(1, Math.min(8, Number.isInteger(limit) ? limit : 5));
+    const tasksResult = await pool.query(
+      "SELECT id, todo, completed FROM todos ORDER BY updated_at DESC, id DESC LIMIT $1",
+      [MAX_TASKS_TO_INDEX],
+    );
+    const tasks = tasksResult.rows ?? [];
+    if (tasks.length === 0) return [];
+
+    const embeddingsResult = await pool.query(
+      "SELECT task_id, content_hash FROM task_embeddings WHERE task_id = ANY($1::int[])",
+      [tasks.map((task) => task.id)],
+    );
+    const indexed = new Map((embeddingsResult.rows ?? []).map((row) => [row.task_id, row.content_hash]));
+
+    for (const task of tasks) {
+      const hash = contentHash(task.todo);
+      if (indexed.get(task.id) === hash) continue;
+      const vector = toVectorLiteral(await createEmbedding(task.todo, provider, dependencies));
+      await pool.query(
+        `INSERT INTO task_embeddings (task_id, content_hash, embedding, updated_at)
+         VALUES ($1, $2, $3::vector, NOW())
+         ON CONFLICT (task_id) DO UPDATE
+         SET content_hash = EXCLUDED.content_hash,
+             embedding = EXCLUDED.embedding,
+             updated_at = NOW()`,
+        [task.id, hash, vector],
+      );
+    }
+
+    const queryVector = toVectorLiteral(await createEmbedding(query, provider, dependencies));
+    const result = await pool.query(
+      `SELECT t.id, t.todo, t.completed,
+              1 - (e.embedding <=> $1::vector) AS similarity
+       FROM task_embeddings e
+       JOIN todos t ON t.id = e.task_id
+       WHERE e.content_hash = encode(digest(t.todo, 'sha256'), 'hex')
+       ORDER BY e.embedding <=> $1::vector
+       LIMIT $2`,
+      [queryVector, boundedLimit],
+    );
+
+    return (result.rows ?? []).map((row) => ({
+      id: row.id,
+      todo: row.todo,
+      completed: row.completed,
+      similarity: Number(row.similarity),
+    }));
+  };
+}
