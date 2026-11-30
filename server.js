@@ -1,0 +1,26 @@
+import "dotenv/config";
+import { pool } from "./db/index.js";
+import { taskRepository } from "./db/task-repository.js";
+import { createApiServer } from "./api/server.js";
+
+const port = Number(process.env.PORT ?? 3000);
+const allowedOrigin = process.env.FRONTEND_ORIGIN ?? "";
+const server = createApiServer({ repository: taskRepository, allowedOrigin });
+
+server.listen(port, "0.0.0.0", () => {
+  console.log(`TaskMind API listening on port ${port}`);
+});
+
+let shuttingDown = false;
+async function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`${signal} received. Shutting down TaskMind API...`);
+  server.close(async () => {
+    await pool.end();
+    process.exit(0);
+  });
+}
+
+process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("SIGTERM", () => shutdown("SIGTERM"));
