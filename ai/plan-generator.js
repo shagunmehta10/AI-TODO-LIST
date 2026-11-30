@@ -129,7 +129,7 @@ async function executeGeminiTool(name, args, context) {
   throw new Error("Unknown TaskMind tool.");
 }
 
-async function generateGeminiPlan({ goal, durationDays }, dependencies = {}) {
+async function generateGeminiPlan({ goal, durationDays, reviewFeedback = "" }, dependencies = {}) {
   if (!process.env.GEMINI_API_KEY) {
     const error = new Error("Gemini is not configured yet. Add GEMINI_API_KEY to your local .env file.");
     error.statusCode = 503;
@@ -147,7 +147,7 @@ async function generateGeminiPlan({ goal, durationDays }, dependencies = {}) {
   };
   const contents = [{
     role: "user",
-    parts: [{ text: `User goal: ${goal}\nAvailable preparation time: ${durationDays} days. Build a practical plan proposal.` }],
+    parts: [{ text: `User goal: ${goal}\nAvailable preparation time: ${durationDays} days. Build a practical plan proposal.\nReviewer feedback to address: ${reviewFeedback || "None; this is the first draft."}` }],
   }];
 
   for (let turn = 0; turn < 6; turn += 1) {
@@ -244,7 +244,7 @@ export async function generatePlan(
       response_format: { type: "json_object" },
       messages: [
         { role: "system", content: PLAN_INSTRUCTIONS },
-        { role: "user", content: `Goal: ${goal}\nAvailable preparation time: ${durationDays} days. Create the plan.` },
+        { role: "user", content: `Goal: ${goal}\nAvailable preparation time: ${durationDays} days. Create the plan.\nReviewer feedback to address: ${reviewFeedback || "None; this is the first draft."}` },
       ],
     });
     raw = result.choices[0]?.message?.content ?? "";
