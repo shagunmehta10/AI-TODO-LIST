@@ -227,7 +227,7 @@ export async function generatePlan(
     return generateGeminiPlan({ goal, durationDays, reviewFeedback }, dependencies);
   }
 
-  const prompt = `${PLAN_INSTRUCTIONS}\nUser goal: ${goal}\nAvailable preparation time: ${durationDays} days.\nCreate a plan now.`;
+  const prompt = `${PLAN_INSTRUCTIONS}\nUser goal: ${goal}\nAvailable preparation time: ${durationDays} days.\nReviewer feedback to address: ${reviewFeedback || "None; this is the first draft."}\nCreate a plan now.`;
   let raw;
 
   if (provider === "openai") {
