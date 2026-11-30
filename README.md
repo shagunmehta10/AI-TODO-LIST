@@ -1,6 +1,6 @@
 # TaskMind AI
 
-TaskMind AI is an AI-assisted productivity and task-management application. The development branch contains a Node.js API, PostgreSQL persistence through Drizzle ORM, reusable task services, a Gemini-powered AI planner with native function calling, and an Angular 22 client.
+TaskMind AI is an AI-assisted productivity and task-management application. TaskMind AI is an AI productivity workspace built with an Angular 22 client, Node.js API, PostgreSQL, Drizzle ORM, and a multi-provider agent architecture. The AI planning workflow is orchestrated with LangGraph.js and separates planning from independent review.
 
 ## Requirements
 
@@ -25,6 +25,8 @@ TaskMind AI is an AI-assisted productivity and task-management application. The 
    - `AI_PROVIDER`: default provider (`gemini` or `openai`)
    - `GEMINI_MODEL`: optional Gemini model override (defaults to `gemini-2.5-flash`)
    - `OPENAI_MODEL`: optional OpenAI model override (defaults to `gpt-4o-mini`)
+   - `LANGSMITH_TRACING`: set to `true` to enable LangSmith traces for LangChain/LangGraph runs
+   - `LANGSMITH_API_KEY`: optional LangSmith key when tracing is enabled
    - `FRONTEND_ORIGIN`: exact browser origin allowed by API CORS, for example `http://localhost:4200`
    - `PORT`: API port (defaults to 3000)
 
@@ -52,7 +54,7 @@ TaskMind AI is an AI-assisted productivity and task-management application. The 
 | POST | `/api/tasks` | Create a task with JSON `{"todo":"..." }` |
 | PATCH | `/api/tasks/:id` | Update task completion with JSON `{"completed":true}` |
 | DELETE | `/api/tasks/:id` | Delete a task |
-| POST | `/api/ai/plan` | Generate a structured plan proposal (does not save tasks) |
+| POST | `/api/ai/plan` | Run the LangGraph Planner → Reviewer workflow and return an approved proposal (does not save tasks) |
 | POST | `/api/ai/plan/approve` | Validate and save explicitly approved plan tasks |
 
 Successful task creation returns HTTP 201. Invalid input returns HTTP 400, missing tasks return HTTP 404, and unexpected server failures return HTTP 500.
@@ -61,17 +63,27 @@ Successful task creation returns HTTP 201. Invalid input returns HTTP 400, missi
 
 Tasks include a persisted `completed` boolean. The `PATCH /api/tasks/:id` endpoint accepts `{ "completed": true }` or `false`, validates the value, and updates `updated_at`. The Angular task list exposes an accessible completion toggle and derives remaining, completed, and completion-percentage summaries from the loaded task data. Existing rows are migrated with `completed = false`.
 
-## Gemini function-calling workflow
+## LangGraph multi-agent workflow
 
-The Gemini planner uses native function declarations and a multi-turn tool loop:
+The AI planning endpoint runs a stateful LangGraph graph with explicit agent responsibilities:
 
-1. Gemini calls `list_existing_tasks`; the backend executes this read-only tool against the task service.
-2. Gemini uses the returned context to avoid exact duplicate task titles.
-3. Gemini calls `submit_plan`; the backend validates the summary, task count, day range, priority, estimates, reasons, and duplicate titles.
-4. The validated proposal is returned to Angular but remains in memory only for that request.
-5. Tasks are persisted only when the user explicitly invokes `POST /api/ai/plan/approve`.
+1. **Context node** loads existing tasks through the task service. It is read-only.
+2. **Planner Agent** generates a structured plan using the selected Gemini or OpenAI provider. The existing Gemini native function-calling integration remains available inside this agent.
+3. **Reviewer Agent** independently checks relevance, sequencing, duplicate titles, task count, and day boundaries. It uses the selected provider and deterministic backend checks.
+4. If review rejects the draft, LangGraph routes back to the Planner with reviewer feedback. The graph allows a bounded number of attempts to prevent endless loops.
+5. The API returns only a reviewer-approved proposal. If the retry limit is reached without approval, the endpoint returns an explicit failure.
+6. **Human approval remains outside the graph:** the graph cannot write tasks. Only the separate approval endpoint persists tasks after the user chooses to approve them.
 
-Tool execution is allow-listed in backend code. The model cannot execute arbitrary code or write directly to the database. The OpenAI provider continues to use its structured JSON response path; Gemini currently uses native function calling.
+The graph is dependency-injected so its node ordering, review decisions, retry routing, and failure paths can be tested without live model calls or paid API credits.
+
+### Existing Gemini tool-calling boundary
+
+The Gemini planner exposes only two allow-listed tools:
+
+- `list_existing_tasks`: read-only access to existing task context.
+- `submit_plan`: validates a proposal in memory; it does not persist tasks.
+
+The backend validates every proposal and rejects duplicate task titles. The model cannot execute arbitrary code or write directly to PostgreSQL. The OpenAI provider currently uses structured JSON output rather than native OpenAI tool calling.
 
 ## CLI prototype
 
