@@ -56,7 +56,7 @@ test("searches tasks without case sensitivity", async () => {
   await service.createTask("Practice DSA");
   await service.createTask("Read system design");
   assert.deepEqual(await service.searchTasks("dsa"), [
-    { id: 1, todo: "Practice DSA" },
+    { id: 1, todo: "Practice DSA", completed: false },
   ]);
 });
 
