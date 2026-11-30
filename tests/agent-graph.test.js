@@ -91,3 +91,19 @@ test("workflow returns an explicit failure after the retry limit", async () => {
     (error) => error.statusCode === 422 && /too generic/i.test(error.message),
   );
 });
+
+test("approved agent plan includes workflow metadata for the UI", async () => {
+  const result = await generateAgentPlan(
+    { goal: "Prepare for an interview", durationDays: 3, provider: "gemini" },
+    {
+      listExistingTasks: async () => [],
+      planner: async () => samplePlan(),
+      reviewer: async () => ({ approved: true, feedback: "Reviewed and approved.", issues: [] }),
+    },
+  );
+
+  assert.equal(result.agentWorkflow.status, "approved_for_user_review");
+  assert.deepEqual(result.agentWorkflow.agents, ["planner", "reviewer"]);
+  assert.equal(result.agentWorkflow.attempts, 1);
+  assert.equal(result.review.approved, true);
+});
