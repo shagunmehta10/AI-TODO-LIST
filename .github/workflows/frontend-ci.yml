@@ -7,7 +7,7 @@ on:
       - "frontend/**"
       - ".github/workflows/frontend-ci.yml"
   pull_request:
-    branches: [main]
+    branches: [main, langgraph-agent-orchestration]
     paths:
       - "frontend/**"
       - ".github/workflows/frontend-ci.yml"
