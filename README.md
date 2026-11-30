@@ -76,6 +76,17 @@ The AI planning endpoint runs a stateful LangGraph graph with explicit agent res
 
 The graph is dependency-injected so its node ordering, review decisions, retry routing, and failure paths can be tested without live model calls or paid API credits.
 
+```mermaid
+flowchart TD
+  A([Start]) --> B[Load existing task context]
+  B --> C[Planner Agent]
+  C --> D[Reviewer Agent]
+  D -->|Approved| E[Return proposal for user review]
+  D -->|Needs revision and attempts remain| C
+  D -->|Retry limit reached| F[Return review failure]
+```
+
+
 ### Existing Gemini tool-calling boundary
 
 The Gemini planner exposes only two allow-listed tools:
