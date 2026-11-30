@@ -18,7 +18,7 @@ test("task RAG embeds unindexed tasks and semantically retrieves relevant histor
     pool, geminiApiKey: "test-key",
     fetch: async (_url, options) => {
       const body = JSON.parse(options.body);
-      return { ok: true, async json() { return { embedding: { values: Array.from({ length: 768 }, () => body.content.parts[0].text.length / 100) } }; } };
+      return { ok: true, async json() { return { embeddings: body.requests.map((request) => ({ values: Array.from({ length: 768 }, () => request.content.parts[0].text.length / 100) })) }; } };
     },
   });
   const results = await retriever({ goal: "Prepare for a software engineering interview", provider: "gemini" });
