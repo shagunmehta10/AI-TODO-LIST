@@ -8,6 +8,54 @@ Do not promise outcomes, invent user circumstances, or add unrelated tasks.
 Make the first task an easy, concrete next step. Avoid vague titles.
 `;
 
+const GEMINI_AGENT_INSTRUCTIONS = `You are TaskMind, a practical productivity planning assistant.
+You must use the available tools to create a plan proposal.
+First call list_existing_tasks so you can avoid suggesting tasks the user already has.
+Then call submit_plan exactly once with a concise summary and 3 to 12 distinct actionable tasks.
+Spread tasks across the requested duration. Use day numbers from 1 through durationDays.
+Each task needs a clear verb-led title, priority high/medium/low, estimate 15-180 minutes, and a short reason.
+Do not invent user circumstances, promise outcomes, or add unrelated tasks.
+The submit_plan tool only creates an in-memory proposal. It never saves tasks.
+After the tool confirms the proposal, give a short friendly confirmation.
+`;
+
+const PLAN_TASK_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    title: { type: "STRING", description: "A clear, verb-led action title." },
+    day: { type: "INTEGER", description: "Day number within the requested plan duration." },
+    priority: { type: "STRING", enum: ["high", "medium", "low"] },
+    estimatedMinutes: { type: "INTEGER", description: "Estimated effort in minutes, from 15 to 180." },
+    reason: { type: "STRING", description: "A concise explanation of why this task matters." },
+  },
+  required: ["title", "day", "priority", "estimatedMinutes", "reason"],
+};
+
+const GEMINI_TOOL_DECLARATIONS = [
+  {
+    name: "list_existing_tasks",
+    description: "Read the user's current tasks so the proposed plan can avoid duplicates. This tool is read-only.",
+    parameters: { type: "OBJECT", properties: {} },
+  },
+  {
+    name: "submit_plan",
+    description: "Submit a complete plan proposal for validation. This does not save tasks to the database.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        summary: { type: "STRING", description: "A short overview of the proposed plan." },
+        tasks: {
+          type: "ARRAY",
+          items: PLAN_TASK_SCHEMA,
+          minItems: 3,
+          maxItems: 12,
+        },
+      },
+      required: ["summary", "tasks"],
+    },
+  },
+];
+
 function validatePlan(plan, durationDays) {
   if (!plan || typeof plan !== "object" || !Array.isArray(plan.tasks)) {
     throw new Error("The AI returned an invalid plan. Please try again.");
@@ -37,30 +85,120 @@ function validatePlan(plan, durationDays) {
   return { summary, tasks };
 }
 
+function normalizeTaskTitle(value) {
+  return String(value ?? "")
+    .replace(/^\[Day \d+ · (?:high|medium|low) · \d+ min\]\s*/i, "")
+    .trim()
+    .toLowerCase();
+}
+
+async function executeGeminiTool(name, args, context) {
+  if (name === "list_existing_tasks") {
+    context.existingTasks = await context.listExistingTasks();
+    return {
+      tasks: context.existingTasks.slice(0, 50).map((task) => ({
+        todo: String(task.todo ?? "").slice(0, 200),
+      })),
+      truncated: context.existingTasks.length > 50,
+    };
+  }
+
+  if (name === "submit_plan") {
+    if (!context.existingTasks) {
+      throw new Error("Call list_existing_tasks before submitting the plan.");
+    }
+    if (context.proposedPlan) {
+      throw new Error("A plan has already been submitted for this request.");
+    }
+    const plan = validatePlan(args, context.durationDays);
+    const existingTitles = new Set(context.existingTasks.map((task) => normalizeTaskTitle(task.todo)));
+    const duplicate = plan.tasks.find((task) => existingTitles.has(normalizeTaskTitle(task.title)));
+    if (duplicate) {
+      throw new Error(`The task "${duplicate.title}" already exists. Replace it with a different action.`);
+    }
+    context.proposedPlan = plan;
+    return { accepted: true, taskCount: plan.tasks.length, saved: false };
+  }
+
+  throw new Error("Unknown TaskMind tool.");
+}
+
+async function generateGeminiPlan({ goal, durationDays }, dependencies = {}) {
+  if (!process.env.GEMINI_API_KEY) {
+    const error = new Error("Gemini is not configured yet. Add GEMINI_API_KEY to your local .env file.");
+    error.statusCode = 503;
+    throw error;
+  }
+
+  const { GoogleGenerativeAI } = await import("@google/generative-ai");
+  const client = dependencies.aiClientFactory
+    ? dependencies.aiClientFactory(process.env.GEMINI_API_KEY)
+    : new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+  const model = client.getGenerativeModel({
+    model: process.env.GEMINI_MODEL ?? "gemini-2.5-flash",
+    tools: { functionDeclarations: GEMINI_TOOL_DECLARATIONS },
+    systemInstruction: GEMINI_AGENT_INSTRUCTIONS,
+    generationConfig: { temperature: 0.2 },
+  });
+  const chat = model.startChat();
+  const context = {
+    durationDays,
+    listExistingTasks: dependencies.listExistingTasks ?? (async () => []),
+    existingTasks: null,
+    proposedPlan: null,
+  };
+
+  let result = await chat.sendMessage(
+    `User goal: ${goal}\nAvailable preparation time: ${durationDays} days. Build a practical plan proposal.`,
+  );
+
+  for (let turn = 0; turn < 6; turn += 1) {
+    const calls = result.response.functionCalls() ?? [];
+    if (calls.length === 0) break;
+
+    // Run the read-only context tool before plan submission, even if Gemini returns both together.
+    calls.sort((left, right) => {
+      if (left.name === "list_existing_tasks") return -1;
+      if (right.name === "list_existing_tasks") return 1;
+      return 0;
+    });
+
+    const functionResponses = [];
+    for (const call of calls) {
+      let response;
+      try {
+        response = await executeGeminiTool(call.name, call.args ?? {}, context);
+      } catch (error) {
+        response = { error: error.message || "Tool execution failed." };
+      }
+      functionResponses.push({ functionResponse: { name: call.name, response } });
+    }
+    result = await chat.sendMessage(functionResponses);
+  }
+
+  if (!context.proposedPlan) {
+    throw new Error("Gemini did not submit a valid plan proposal. Please try again.");
+  }
+  return { provider: "gemini", ...context.proposedPlan };
+}
+
 function parseJson(text) {
-  const cleaned = text.trim().replace(/^\`\`\`(?:json)?\s*/i, "").replace(/\s*\`\`\`$/, "");
+  const cleaned = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
   return JSON.parse(cleaned);
 }
 
-export async function generatePlan({ goal, durationDays, provider = process.env.AI_PROVIDER ?? "gemini" }) {
+export async function generatePlan(
+  { goal, durationDays, provider = process.env.AI_PROVIDER ?? "gemini" },
+  dependencies = {},
+) {
+  if (provider === "gemini") {
+    return generateGeminiPlan({ goal, durationDays }, dependencies);
+  }
+
   const prompt = `${PLAN_INSTRUCTIONS}\nUser goal: ${goal}\nAvailable preparation time: ${durationDays} days.\nCreate a plan now.`;
   let raw;
 
-  if (provider === "gemini") {
-    if (!process.env.GEMINI_API_KEY) {
-      const error = new Error("Gemini is not configured yet. Add GEMINI_API_KEY to your local .env file.");
-      error.statusCode = 503;
-      throw error;
-    }
-    const { GoogleGenerativeAI } = await import("@google/generative-ai");
-    const client = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-    const model = client.getGenerativeModel({
-      model: process.env.GEMINI_MODEL ?? "gemini-2.5-flash",
-      generationConfig: { responseMimeType: "application/json", temperature: 0.3 },
-    });
-    const result = await model.generateContent(prompt);
-    raw = result.response.text();
-  } else if (provider === "openai") {
+  if (provider === "openai") {
     if (!process.env.OPENAI_API_KEY) {
       const error = new Error("OpenAI is not configured yet. Add OPENAI_API_KEY to your local .env file.");
       error.statusCode = 503;
