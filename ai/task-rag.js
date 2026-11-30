@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 const VECTOR_DIMENSIONS = 768;
-const MAX_TASKS_TO_INDEX = 500;
+const MAX_TASKS_TO_INDEX = 100;
 
 function contentHash(value) {
   return createHash("sha256").update(String(value)).digest("hex");
@@ -15,7 +15,7 @@ function toVectorLiteral(values) {
   return `[${values.join(",")}]`;
 }
 
-async function createEmbedding(text, provider, dependencies) {
+async function createEmbeddings(texts, provider, dependencies) {
   if (provider === "gemini") {
     const apiKey = dependencies.geminiApiKey ?? process.env.GEMINI_API_KEY;
     if (!apiKey) {
@@ -26,14 +26,16 @@ async function createEmbedding(text, provider, dependencies) {
     const model = dependencies.geminiEmbeddingModel ?? process.env.GEMINI_EMBEDDING_MODEL ?? "gemini-embedding-001";
     const fetchImpl = dependencies.fetch ?? globalThis.fetch;
     const response = await fetchImpl(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:embedContent`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:batchEmbedContents`,
       {
         method: "POST",
         headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
         body: JSON.stringify({
-          model: `models/${model}`,
-          content: { parts: [{ text }] },
-          outputDimensionality: VECTOR_DIMENSIONS,
+          requests: texts.map((text) => ({
+            model: `models/${model}`,
+            content: { parts: [{ text }] },
+            outputDimensionality: VECTOR_DIMENSIONS,
+          })),
         }),
       },
     );
@@ -43,7 +45,7 @@ async function createEmbedding(text, provider, dependencies) {
       error.statusCode = response.status === 429 ? 429 : response.status >= 500 ? 502 : 400;
       throw error;
     }
-    return payload.embedding?.values;
+    return (payload.embeddings ?? []).map((embedding) => embedding.values);
   }
 
   if (provider === "openai") {
@@ -60,10 +62,10 @@ async function createEmbedding(text, provider, dependencies) {
     const client = await createClient();
     const result = await client.embeddings.create({
       model: dependencies.openaiEmbeddingModel ?? process.env.OPENAI_EMBEDDING_MODEL ?? "text-embedding-3-small",
-      input: text,
+      input: texts,
       dimensions: VECTOR_DIMENSIONS,
     });
-    return result.data?.[0]?.embedding;
+    return result.data.sort((a, b) => a.index - b.index).map((item) => item.embedding);
   }
 
   throw new Error("Unsupported embedding provider. Choose Gemini or OpenAI.");
@@ -95,22 +97,26 @@ export function createTaskRagRetriever({ pool, ...dependencies } = {}) {
     );
     const indexed = new Map((embeddingsResult.rows ?? []).map((row) => [row.task_id, row.content_hash]));
 
-    for (const task of tasks) {
-      const hash = contentHash(task.todo);
-      if (indexed.get(task.id) === hash) continue;
-      const vector = toVectorLiteral(await createEmbedding(task.todo, provider, dependencies));
-      await pool.query(
-        `INSERT INTO task_embeddings (task_id, content_hash, embedding, updated_at)
-         VALUES ($1, $2, $3::vector, NOW())
-         ON CONFLICT (task_id) DO UPDATE
-         SET content_hash = EXCLUDED.content_hash,
-             embedding = EXCLUDED.embedding,
-             updated_at = NOW()`,
-        [task.id, hash, vector],
-      );
+    const missingTasks = tasks.filter((task) => indexed.get(task.id) !== contentHash(task.todo));
+    if (missingTasks.length) {
+      const vectors = await createEmbeddings(missingTasks.map((task) => task.todo), provider, dependencies);
+      if (vectors.length !== missingTasks.length) throw new Error("The embedding provider returned an incomplete batch.");
+      for (let index = 0; index < missingTasks.length; index += 1) {
+        const task = missingTasks[index];
+        await pool.query(
+          `INSERT INTO task_embeddings (task_id, content_hash, embedding, updated_at)
+           VALUES ($1, $2, $3::vector, NOW())
+           ON CONFLICT (task_id) DO UPDATE
+           SET content_hash = EXCLUDED.content_hash,
+               embedding = EXCLUDED.embedding,
+               updated_at = NOW()`,
+          [task.id, contentHash(task.todo), toVectorLiteral(vectors[index])],
+        );
+      }
     }
 
-    const queryVector = toVectorLiteral(await createEmbedding(query, provider, dependencies));
+    const [queryEmbedding] = await createEmbeddings([query], provider, dependencies);
+    const queryVector = toVectorLiteral(queryEmbedding);
     const result = await pool.query(
       `SELECT t.id, t.todo, t.completed,
               1 - (e.embedding <=> $1::vector) AS similarity
