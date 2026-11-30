@@ -120,3 +120,85 @@ test("task API rejects invalid search input", async () => {
     assert.equal(response.status, 400);
   });
 });
+
+test("AI planner returns a proposed plan without saving tasks", async () => {
+  const proposed = {
+    provider: "gemini",
+    summary: "A focused three-step preparation plan.",
+    tasks: [
+      { title: "Review arrays and strings", day: 1, priority: "high", estimatedMinutes: 45, reason: "Build a strong DSA foundation." },
+      { title: "Practice Node.js fundamentals", day: 2, priority: "medium", estimatedMinutes: 60, reason: "Refresh backend concepts." },
+      { title: "Complete a mock interview", day: 3, priority: "low", estimatedMinutes: 45, reason: "Practice explaining solutions." },
+    ],
+  };
+  const server = createApiServer({
+    repository: createRepository(),
+    planGenerator: async (input) => {
+      assert.deepEqual(input, { goal: "Prepare for an interview", durationDays: 3, provider: "gemini" });
+      return proposed;
+    },
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const response = await fetch(`${baseUrl}/api/ai/plan`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ goal: "Prepare for an interview", durationDays: 3, provider: "gemini" }),
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual((await response.json()).plan, proposed);
+    const tasks = await fetch(`${baseUrl}/api/tasks`);
+    assert.deepEqual((await tasks.json()).tasks, []);
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test("AI planner validates input and rejects unsupported providers", async () => {
+  await withServer(async (baseUrl) => {
+    const shortGoal = await fetch(`${baseUrl}/api/ai/plan`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ goal: "short", durationDays: 3, provider: "gemini" }),
+    });
+    assert.equal(shortGoal.status, 400);
+    const unsupported = await fetch(`${baseUrl}/api/ai/plan`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ goal: "Prepare for an interview", durationDays: 3, provider: "unknown" }),
+    });
+    assert.equal(unsupported.status, 400);
+  });
+});
+
+test("approving a plan saves tasks only after explicit approval", async () => {
+  await withServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/ai/plan/approve`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ tasks: [
+        { title: "Review arrays", day: 1, priority: "high", estimatedMinutes: 45 },
+        { title: "Practice Node.js", day: 2, priority: "medium", estimatedMinutes: 60 },
+      ] }),
+    });
+    assert.equal(response.status, 201);
+    const result = await response.json();
+    assert.equal(result.count, 2);
+    assert.deepEqual(result.tasks, [
+      { id: 1, todo: "[Day 1 · high · 45 min] Review arrays" },
+      { id: 2, todo: "[Day 2 · medium · 60 min] Practice Node.js" },
+    ]);
+    const list = await fetch(`${baseUrl}/api/tasks`);
+    assert.equal((await list.json()).tasks.length, 2);
+  });
+});
+
+test("plan approval rejects invalid task details", async () => {
+  await withServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/ai/plan/approve`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ tasks: [{ title: "Do something", day: 0, priority: "urgent", estimatedMinutes: 10 }] }),
+    });
+    assert.equal(response.status, 400);
+  });
+});
