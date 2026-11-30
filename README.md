@@ -24,7 +24,7 @@ TaskMind AI is an AI productivity workspace built with an Angular 22 client, Nod
    - `OPENAI_API_KEY`: optional key for the OpenAI provider
    - `AI_PROVIDER`: default provider (`gemini` or `openai`)
    - `GEMINI_MODEL`: optional Gemini model override (defaults to `gemini-2.5-flash`)
-   - `OPENAI_MODEL`: optional OpenAI model override (defaults to `gpt-4o-mini`)
+   - `OPENAI_MODEL`: optional OpenAI model override (defaults to `gpt-4o-mini`)\n   - `GEMINI_EMBEDDING_MODEL`: optional Gemini embedding model (defaults to `gemini-embedding-001`)\n   - `OPENAI_EMBEDDING_MODEL`: optional OpenAI embedding model (defaults to `text-embedding-3-small`)
    - `LANGSMITH_TRACING`: set to `true` to enable LangSmith traces for LangChain/LangGraph runs
    - `LANGSMITH_API_KEY`: optional LangSmith key when tracing is enabled
    - `FRONTEND_ORIGIN`: exact browser origin allowed by API CORS, for example `http://localhost:4200`
@@ -34,7 +34,10 @@ TaskMind AI is an AI productivity workspace built with an Angular 22 client, Nod
 
    ```bash
    pnpm db:migrate
+   pnpm db:migrate:rag
    ```
+
+   The RAG migration enables the PostgreSQL `vector` extension and creates a `task_embeddings` table with a cosine-similarity HNSW index. Your PostgreSQL provider must support pgvector.
 
 4. Start the HTTP API:
 
@@ -67,12 +70,12 @@ Tasks include a persisted `completed` boolean. The `PATCH /api/tasks/:id` endpoi
 
 The AI planning endpoint runs a stateful LangGraph graph with explicit agent responsibilities:
 
-1. **Context node** loads existing tasks through the task service. It is read-only.
-2. **Planner Agent** generates a structured plan using the selected Gemini or OpenAI provider. The existing Gemini native function-calling integration remains available inside this agent.
-3. **Reviewer Agent** independently checks relevance, sequencing, duplicate titles, task count, and day boundaries. It uses the selected provider and deterministic backend checks.
-4. If review rejects the draft, LangGraph routes back to the Planner with reviewer feedback. The graph allows a bounded number of attempts to prevent endless loops.
-5. The API returns only a reviewer-approved proposal. If the retry limit is reached without approval, the endpoint returns an explicit failure.
-6. **Human approval remains outside the graph:** the graph cannot write tasks. Only the separate approval endpoint persists tasks after the user chooses to approve them.
+1. **Context node** loads existing tasks through the task service and calls the RAG retriever. It is read-only.\n2. **RAG retrieval** embeds the current goal, indexes changed task text, and retrieves up to five semantically similar task memories from PostgreSQL/pgvector. Embeddings are stored by task ID and content hash; deleted tasks are removed by the foreign key cascade.
+3. **Planner Agent** generates a structured plan using the selected Gemini or OpenAI provider. The existing Gemini native function-calling integration remains available inside this agent.
+4. **Reviewer Agent** independently checks relevance, sequencing, duplicate titles, task count, and day boundaries. It uses the selected provider and deterministic backend checks.
+5. If review rejects the draft, LangGraph routes back to the Planner with reviewer feedback. The graph allows a bounded number of attempts to prevent endless loops.
+6. The API returns only a reviewer-approved proposal. If the retry limit is reached without approval, the endpoint returns an explicit failure.
+7. **Human approval remains outside the graph:** the graph cannot write tasks. Only the separate approval endpoint persists tasks after the user chooses to approve them.
 
 The graph is dependency-injected so its node ordering, review decisions, retry routing, and failure paths can be tested without live model calls or paid API credits.
 
