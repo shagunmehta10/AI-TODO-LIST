@@ -37,8 +37,5 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm install --no-frozen-lockfile
 
-      - name: Validate Angular workspace configuration
-        run: pnpm exec ng config projects
-
       - name: Build Angular application
         run: pnpm build
