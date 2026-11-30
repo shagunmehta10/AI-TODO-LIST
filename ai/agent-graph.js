@@ -59,7 +59,7 @@ export function createPlanAgentGraph({
     .addEdge(START, "load_context")
     .addEdge("load_context", "planner_agent")
     .addEdge("planner_agent", "reviewer_agent")
-    .addConditionalEdges("reviewer_agent", routeAfterReview, ["planner_agent", END])
+    .addConditionalEdges("reviewer_agent", routeAfterReview, { planner_agent: "planner_agent", [END]: END })
     .compile();
 }
 
