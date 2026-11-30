@@ -8,7 +8,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
-    "test": "node --test tests",
+    "test": "node --test",
     "test:gemini": "node test.js",
     "start:cli": "node index.js",
     "dev": "node --watch server.js"
