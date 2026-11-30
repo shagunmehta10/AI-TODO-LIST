@@ -11,7 +11,6 @@ if (!apiKey) {
 }
 
 const genAI = new GoogleGenerativeAI(apiKey);
-const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
 
 const tools = {
   async getAllTodos() {
@@ -68,6 +67,11 @@ To reply to the user, use:
 Only call a tool when needed. Never invent task IDs or claim an action succeeded before receiving its tool result. If a deletion is requested, ask the user to confirm before calling deleteTodoById. Keep replies concise and friendly.
 `;
 
+const model = genAI.getGenerativeModel({
+  model: "gemini-2.5-flash",
+  systemInstruction: systemPrompt,
+});
+
 function parseModelResponse(text) {
   const cleaned = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
   const parsed = JSON.parse(cleaned);
@@ -90,12 +94,7 @@ try {
     history.push({ role: "user", parts: [{ text: query }] });
 
     for (let step = 0; step < 5; step += 1) {
-      const result = await model.generateContent({
-        contents: [
-          { role: "user", parts: [{ text: systemPrompt }] },
-          ...history,
-        ],
-      });
+      const result = await model.generateContent({ contents: history });
 
       let response;
       try {
