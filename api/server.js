@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { URL } from "node:url";
-import { createTaskService } from "./lib/task-service.js";
+import { createTaskService } from "../lib/task-service.js";
+import { ValidationError } from "../lib/task-validation.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 const MAX_BODY_BYTES = 1024 * 1024;
