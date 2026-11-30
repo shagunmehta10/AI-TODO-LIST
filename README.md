@@ -24,7 +24,9 @@ TaskMind AI is an AI productivity workspace built with an Angular 22 client, Nod
    - `OPENAI_API_KEY`: optional key for the OpenAI provider
    - `AI_PROVIDER`: default provider (`gemini` or `openai`)
    - `GEMINI_MODEL`: optional Gemini model override (defaults to `gemini-2.5-flash`)
-   - `OPENAI_MODEL`: optional OpenAI model override (defaults to `gpt-4o-mini`)\n   - `GEMINI_EMBEDDING_MODEL`: optional Gemini embedding model (defaults to `gemini-embedding-001`)\n   - `OPENAI_EMBEDDING_MODEL`: optional OpenAI embedding model (defaults to `text-embedding-3-small`)
+   - `OPENAI_MODEL`: optional OpenAI model override (defaults to `gpt-4o-mini`)
+   - `GEMINI_EMBEDDING_MODEL`: optional Gemini embedding model (defaults to `gemini-embedding-001`)
+   - `OPENAI_EMBEDDING_MODEL`: optional OpenAI embedding model (defaults to `text-embedding-3-small`)
    - `LANGSMITH_TRACING`: set to `true` to enable LangSmith traces for LangChain/LangGraph runs
    - `LANGSMITH_API_KEY`: optional LangSmith key when tracing is enabled
    - `FRONTEND_ORIGIN`: exact browser origin allowed by API CORS, for example `http://localhost:4200`
