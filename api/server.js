@@ -100,7 +100,7 @@ export function createApiServer({ repository, service, allowedOrigin = "" } = {}
 
       sendJson(response, 404, { error: "Route not found." }, corsHeaders);
     } catch (error) {
-      const statusCode = error.statusCode ?? 400;
+      const statusCode = error.statusCode ?? (error instanceof ValidationError ? 400 : 500);
       sendJson(response, statusCode, { error: error.message || "Request failed." }, corsHeaders);
     }
   });
