@@ -33,9 +33,20 @@
     </aside>
     <div class="note-editor">
       <input class="note-title" name="noteTitle" [(ngModel)]="noteTitle" maxlength="200" placeholder="Untitled note" aria-label="Note title">
-      <textarea name="noteContent" [(ngModel)]="noteContent" rows="9" maxlength="100000" placeholder="Write your notes here. Paste useful links and website URLs too..." aria-label="Note content"></textarea>
-      <label class="attachment-picker">Attach files <input type="file" multiple accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,text/plain" (change)="onFilesSelected($event)"></label>
-      <div *ngIf="selectedFiles.length" class="selected-files"><span *ngFor="let file of selectedFiles">{{ file.name }}</span></div>
+      <textarea name="noteContent" [(ngModel)]="noteContent" (paste)="onPaste($event)" rows="9" maxlength="100000" placeholder="Write notes here. Paste a screenshot directly into this area..." aria-label="Note content"></textarea>
+      <div class="notebook-tools">
+        <label class="attachment-picker">Attach files <input type="file" multiple accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,text/plain,audio/*" (change)="onFilesSelected($event)"></label>
+        <button type="button" class="soft-button" (click)="captureScreenshot()">Capture screenshot</button>
+        <button *ngIf="!recording" type="button" class="soft-button" (click)="startAudioRecording()">Record audio</button>
+        <button *ngIf="recording" type="button" class="soft-button recording-button" (click)="stopAudioRecording()">Stop recording</button>
+      </div>
+      <div *ngIf="recording" class="recording-status" role="status">Recording from your microphone…</div>
+      <div *ngIf="selectedFiles.length" class="selected-files">
+        <div *ngFor="let file of selectedFiles" class="selected-file">
+          <span>{{ file.name }} · {{ file.size / 1024 | number:'1.0-0' }} KB</span>
+          <audio *ngIf="file.type.startsWith('audio/')" controls [src]="recordingPreviewUrl"></audio>
+        </div>
+      </div>
       <div class="editor-actions"><button type="button" class="soft-button" (click)="newNote()">Clear</button><button type="button" class="save-button" (click)="saveNote()" [disabled]="busy">{{ busy ? 'Saving…' : 'Save note' }}</button></div>
       <div *ngIf="selectedNoteId !== null" class="saved-attachments">
         <strong>Attachments</strong>
