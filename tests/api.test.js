@@ -439,5 +439,5 @@ test("expense API validates input and isolates records by authenticated user", a
     assert.equal(crossDelete.status, 404);
     const deleted = await fetch(baseUrl + "/api/expenses/" + created.id, { method: "DELETE", headers: headers("alice") });
     assert.equal(deleted.status, 200);
-  }, { expensesRepository, authenticate: async (request) => ({ userId: request.headers["x-test-user"] }) });
+  }, { expensesRepository, requireAuthentication: true, authenticate: async (request) => ({ userId: request.headers["x-test-user"] }) });
 });
