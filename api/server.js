@@ -99,7 +99,7 @@ export function createApiServer({
   cronSecret = process.env.REMINDER_CRON_SECRET,
   vapidPublicKey = process.env.VAPID_PUBLIC_KEY,
   authenticate = authenticateRequest,
-  requireAuthentication = Boolean(process.env.CLERK_SECRET_KEY),
+  requireAuthentication = true,
 } = {}) {
   const taskService = service ?? createTaskService(repository);
   if (!taskService) throw new Error("A task service or repository is required.");
@@ -159,7 +159,7 @@ export function createApiServer({
                   delivered += 1;
                 }
               } catch {
-                failed += 1;
+                // Count a reminder once, even when multiple subscriptions fail.
               }
             }
             const reminderSent = delivered > 0;
