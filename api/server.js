@@ -6,7 +6,7 @@ import { generateAgentPlan } from "../ai/agent-graph.js";
 import { authenticateRequest } from "./clerk-auth.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
-const MAX_BODY_BYTES = 1024 * 1024;
+const MAX_BODY_BYTES = 8 * 1024 * 1024;
 
 function sendJson(response, statusCode, payload, extraHeaders = {}) {
   response.writeHead(statusCode, { ...JSON_HEADERS, ...extraHeaders });
@@ -75,6 +75,10 @@ export function createApiServer({
   allowedOrigin = "",
   planGenerator = generateAgentPlan,
   retrieveRelevantTasks = async () => [],
+  productivityRepository,
+  pushSender,
+  cronSecret = process.env.REMINDER_CRON_SECRET,
+  vapidPublicKey = process.env.VAPID_PUBLIC_KEY,
   authenticate = authenticateRequest,
   requireAuthentication = Boolean(process.env.CLERK_SECRET_KEY),
 } = {}) {
@@ -103,6 +107,35 @@ export function createApiServer({
     const url = new URL(request.url ?? "/", "http://localhost");
     const path = url.pathname;
     try {
+
+      if (request.method === "POST" && path === "/api/internal/reminders/dispatch") {
+        if (!cronSecret || request.headers["x-reminder-cron-secret"] !== cronSecret) {
+          sendJson(response, 401, { error: "Unauthorized." }); return;
+        }
+        if (!productivityRepository || !pushSender) {
+          sendJson(response, 503, { error: "Reminder delivery is not configured." }); return;
+        }
+        await productivityRepository.retryStaleReminders();
+        const due = await productivityRepository.claimDueReminders(100);
+        let sent = 0, failed = 0;
+        for (const reminder of due) {
+          try {
+            const subscriptions = await productivityRepository.listPushSubscriptions(reminder.userId);
+            for (const subscription of subscriptions) {
+              try {
+                const result = await pushSender(subscription, { title: "TaskMind reminder", body: reminder.title, url: "/" });
+                if (result.expired) await productivityRepository.deletePushSubscription(reminder.userId, subscription.endpoint);
+              } catch { failed += 1; }
+            }
+            await productivityRepository.finishReminder(reminder.id, subscriptions.length ? "sent" : "failed");
+            if (subscriptions.length) sent += 1; else failed += 1;
+          } catch {
+            await productivityRepository.finishReminder(reminder.id, "failed"); failed += 1;
+          }
+        }
+        sendJson(response, 200, { processed: due.length, sent, failed }); return;
+      }
+
       if (request.method === "GET" && path === "/api/health") {
         sendJson(response, 200, { status: "ok", service: "taskmind-api" }, corsHeaders);
         return;
@@ -122,6 +155,118 @@ export function createApiServer({
           sendJson(response, error.statusCode ?? 401, { error: error.message || "Sign in to continue." }, corsHeaders);
           return;
         }
+      }
+
+
+      if (request.method === "GET" && path === "/api/reminders") {
+        if (!productivityRepository) throw Object.assign(new Error("Reminders are not configured."), { statusCode: 503 });
+        sendJson(response, 200, { reminders: await productivityRepository.listReminders(user.userId) }, corsHeaders); return;
+      }
+      if (request.method === "POST" && path === "/api/reminders") {
+        if (!productivityRepository) throw Object.assign(new Error("Reminders are not configured."), { statusCode: 503 });
+        const body = await readJsonBody(request);
+        const title = typeof body.title === "string" ? body.title.trim() : "";
+        const dueAt = new Date(body.dueAt);
+        if (!title || title.length > 200 || !Number.isFinite(dueAt.getTime()) || dueAt <= new Date()) throw new ValidationError("Enter a reminder title and a future date and time.");
+        const timezone = typeof body.timezone === "string" ? body.timezone.slice(0, 80) : "UTC";
+        const reminder = await productivityRepository.createReminder(user.userId, { title, dueAt: dueAt.toISOString(), timezone });
+        sendJson(response, 201, { reminder }, corsHeaders); return;
+      }
+      const reminderMatch = path.match(/^\/api\/reminders\/(\d+)$/);
+      if (reminderMatch && request.method === "PATCH") {
+        if (!productivityRepository) throw Object.assign(new Error("Reminders are not configured."), { statusCode: 503 });
+        const body = await readJsonBody(request), patch = {};
+        if (body.title !== undefined) {
+          if (typeof body.title !== "string" || !body.title.trim() || body.title.trim().length > 200) throw new ValidationError("Reminder title must be 1 to 200 characters.");
+          patch.title = body.title.trim();
+        }
+        if (body.dueAt !== undefined) {
+          const date = new Date(body.dueAt);
+          if (!Number.isFinite(date.getTime()) || date <= new Date()) throw new ValidationError("Reminder time must be in the future.");
+          patch.dueAt = date.toISOString();
+        }
+        if (body.timezone !== undefined) patch.timezone = String(body.timezone).slice(0, 80);
+        if (body.status !== undefined) {
+          if (!["pending", "cancelled"].includes(body.status)) throw new ValidationError("Invalid reminder status.");
+          patch.status = body.status;
+        }
+        const reminder = await productivityRepository.updateReminder(user.userId, reminderMatch[1], patch);
+        if (!reminder) { sendJson(response, 404, { error: "Reminder not found or cannot be changed." }, corsHeaders); return; }
+        sendJson(response, 200, { reminder }, corsHeaders); return;
+      }
+      if (reminderMatch && request.method === "DELETE") {
+        if (!productivityRepository) throw Object.assign(new Error("Reminders are not configured."), { statusCode: 503 });
+        const deleted = await productivityRepository.deleteReminder(user.userId, reminderMatch[1]);
+        sendJson(response, deleted ? 200 : 404, { deleted }, corsHeaders); return;
+      }
+      if (request.method === "GET" && path === "/api/notes") {
+        if (!productivityRepository) throw Object.assign(new Error("Notebook is not configured."), { statusCode: 503 });
+        const query = (url.searchParams.get("q") ?? "").slice(0, 100);
+        sendJson(response, 200, { notes: await productivityRepository.listNotes(user.userId, query) }, corsHeaders); return;
+      }
+      if (request.method === "POST" && path === "/api/notes") {
+        if (!productivityRepository) throw Object.assign(new Error("Notebook is not configured."), { statusCode: 503 });
+        const body = await readJsonBody(request);
+        const title = typeof body.title === "string" ? body.title.trim() : "Untitled note";
+        const content = typeof body.content === "string" ? body.content : "";
+        const attachments = Array.isArray(body.attachments) ? body.attachments : [];
+        if (!title || title.length > 200 || content.length > 100000 || attachments.length > 5) throw new ValidationError("Notes allow a title, up to 100,000 characters, and at most five attachments.");
+        for (const item of attachments) {
+          if (typeof item.fileName !== "string" || item.fileName.length > 255 || typeof item.mimeType !== "string" ||
+              !/^(image\/(png|jpeg|gif|webp)|application\/pdf|text\/plain)$/.test(item.mimeType) ||
+              typeof item.dataBase64 !== "string" || item.dataBase64.length > 7 * 1024 * 1024) {
+            throw new ValidationError("Only PNG, JPEG, GIF, WebP, PDF and text attachments up to 5 MB are supported.");
+          }
+        }
+        const note = await productivityRepository.createNote(user.userId, { title, content, attachments });
+        sendJson(response, 201, { note }, corsHeaders); return;
+      }
+      const attachmentMatch = path.match(/^\/api\/notes\/(\d+)\/attachments\/(\d+)$/);
+      if (attachmentMatch && request.method === "GET") {
+        if (!productivityRepository) throw Object.assign(new Error("Notebook is not configured."), { statusCode: 503 });
+        const file = await productivityRepository.getAttachment(user.userId, attachmentMatch[1], attachmentMatch[2]);
+        if (!file) { sendJson(response, 404, { error: "Attachment not found." }, corsHeaders); return; }
+        response.writeHead(200, { "content-type": file.mimeType, "content-disposition": "attachment; filename*=UTF-8''" + encodeURIComponent(file.fileName), "x-content-type-options": "nosniff", ...corsHeaders });
+        response.end(file.data); return;
+      }
+      const noteMatch = path.match(/^\/api\/notes\/(\d+)$/);
+      if (noteMatch && request.method === "PATCH") {
+        if (!productivityRepository) throw Object.assign(new Error("Notebook is not configured."), { statusCode: 503 });
+        const body = await readJsonBody(request), patch = {};
+        if (body.title !== undefined) {
+          if (typeof body.title !== "string" || !body.title.trim() || body.title.trim().length > 200) throw new ValidationError("Note title must be 1 to 200 characters.");
+          patch.title = body.title.trim();
+        }
+        if (body.content !== undefined) {
+          if (typeof body.content !== "string" || body.content.length > 100000) throw new ValidationError("Note content is too long.");
+          patch.content = body.content;
+        }
+        const note = await productivityRepository.updateNote(user.userId, noteMatch[1], patch);
+        if (!note) { sendJson(response, 404, { error: "Note not found." }, corsHeaders); return; }
+        sendJson(response, 200, { note }, corsHeaders); return;
+      }
+      if (noteMatch && request.method === "DELETE") {
+        if (!productivityRepository) throw Object.assign(new Error("Notebook is not configured."), { statusCode: 503 });
+        const deleted = await productivityRepository.deleteNote(user.userId, noteMatch[1]);
+        sendJson(response, deleted ? 200 : 404, { deleted }, corsHeaders); return;
+      }
+      if (request.method === "GET" && path === "/api/push/public-key") {
+        if (!vapidPublicKey) { sendJson(response, 503, { error: "Push notifications are not configured." }, corsHeaders); return; }
+        sendJson(response, 200, { publicKey: vapidPublicKey }, corsHeaders); return;
+      }
+      if (request.method === "POST" && path === "/api/push/subscribe") {
+        if (!productivityRepository) throw Object.assign(new Error("Push notifications are not configured."), { statusCode: 503 });
+        const sub = await readJsonBody(request);
+        if (typeof sub.endpoint !== "string" || !sub.endpoint.startsWith("https://") || typeof sub.keys?.p256dh !== "string" || typeof sub.keys?.auth !== "string") throw new ValidationError("Invalid push subscription.");
+        await productivityRepository.savePushSubscription(user.userId, sub);
+        sendJson(response, 201, { subscribed: true }, corsHeaders); return;
+      }
+      if (request.method === "DELETE" && path === "/api/push/subscribe") {
+        if (!productivityRepository) throw Object.assign(new Error("Push notifications are not configured."), { statusCode: 503 });
+        const body = await readJsonBody(request);
+        if (typeof body.endpoint !== "string") throw new ValidationError("A subscription endpoint is required.");
+        await productivityRepository.deletePushSubscription(user.userId, body.endpoint);
+        sendJson(response, 200, { subscribed: false }, corsHeaders); return;
       }
 
       if (request.method === "GET" && path === "/api/tasks") {

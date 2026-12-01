@@ -1,0 +1,51 @@
+<section class="productivity-panel" id="reminders">
+  <div class="feature-heading">
+    <div><p class="eyebrow">STAY ON TRACK</p><h2>Reminders</h2><p class="feature-description">Schedule a nudge for later. Push notifications can arrive while TaskMind is closed, when your browser and device support them.</p></div>
+    <button *ngIf="installPrompt" type="button" class="soft-button" (click)="installApp()">Install app</button>
+  </div>
+  <form class="reminder-form" (ngSubmit)="addReminder()">
+    <input name="reminderTitle" [(ngModel)]="reminderTitle" maxlength="200" placeholder="What should we remind you about?" required aria-label="Reminder title">
+    <input name="reminderAt" [(ngModel)]="reminderAt" type="datetime-local" required aria-label="Reminder date and time">
+    <button type="submit" [disabled]="busy || !reminderTitle.trim() || !reminderAt">Add reminder</button>
+  </form>
+  <div class="feature-actions"><button type="button" class="soft-button" (click)="enableNotifications()">Enable device notifications</button><span>Allow notifications when your browser asks.</span></div>
+  <div class="reminder-list">
+    <div *ngIf="reminders.length === 0" class="feature-empty">No reminders yet. Add one above.</div>
+    <article *ngFor="let reminder of reminders" class="reminder-row">
+      <div><strong>{{ reminder.title }}</strong><span>{{ reminder.dueAt | date:'EEE, d MMM · h:mm a' }} · {{ reminder.status }}</span></div>
+      <div class="row-actions"><button *ngIf="reminder.status === 'pending'" type="button" (click)="cancelReminder(reminder)">Cancel</button><button type="button" (click)="deleteReminder(reminder)">Delete</button></div>
+    </article>
+  </div>
+</section>
+
+<section class="productivity-panel notebook-panel" id="notebook">
+  <div class="feature-heading">
+    <div><p class="eyebrow">KEEP YOUR THOUGHTS</p><h2>Notebook</h2><p class="feature-description">Save notes, paste links and websites, and attach screenshots, images, PDFs or text files.</p></div>
+    <button type="button" class="soft-button" (click)="newNote()">+ New note</button>
+  </div>
+  <div class="notebook-layout">
+    <aside class="notes-list">
+      <form class="note-search" (ngSubmit)="searchNotes()"><input name="noteQuery" [(ngModel)]="noteQuery" placeholder="Search notes..." aria-label="Search notes"><button type="submit">Search</button></form>
+      <button *ngFor="let note of notes" type="button" class="note-list-item" [class.selected]="selectedNoteId === note.id" (click)="editNote(note)">
+        <strong>{{ note.title }}</strong><span>{{ note.content || 'No text yet' }}</span><small>{{ note.updatedAt | date:'d MMM, h:mm a' }}</small>
+      </button>
+      <p *ngIf="notes.length === 0" class="feature-empty">Your saved notes will appear here.</p>
+    </aside>
+    <div class="note-editor">
+      <input class="note-title" name="noteTitle" [(ngModel)]="noteTitle" maxlength="200" placeholder="Untitled note" aria-label="Note title">
+      <textarea name="noteContent" [(ngModel)]="noteContent" rows="9" maxlength="100000" placeholder="Write your notes here. Paste useful links and website URLs too..." aria-label="Note content"></textarea>
+      <label class="attachment-picker">Attach files <input type="file" multiple accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,text/plain" (change)="onFilesSelected($event)"></label>
+      <div *ngIf="selectedFiles.length" class="selected-files"><span *ngFor="let file of selectedFiles">{{ file.name }}</span></div>
+      <div class="editor-actions"><button type="button" class="soft-button" (click)="newNote()">Clear</button><button type="button" class="save-button" (click)="saveNote()" [disabled]="busy">{{ busy ? 'Saving…' : 'Save note' }}</button></div>
+      <div *ngIf="selectedNoteId !== null" class="saved-attachments">
+        <strong>Attachments</strong>
+        <button *ngFor="let note of notes" type="button" class="attachment-link" (click)="editNote(note)" [hidden]="note.id !== selectedNoteId">
+          <span *ngFor="let file of note.attachments" (click)="openAttachment(note, file); $event.stopPropagation()">{{ file.fileName }} ↗</span>
+        </button>
+        <button type="button" class="delete-note" (click)="deleteSelectedNote()">Delete this note</button>
+      </div>
+    </div>
+  </div>
+</section>
+<div *ngIf="message" class="feature-message" role="status">{{ message }}</div>
+<div *ngIf="error" class="feature-error" role="alert">{{ error }}</div>

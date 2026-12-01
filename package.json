@@ -12,7 +12,8 @@
     "test:gemini": "node scripts/gemini-smoke.js",
     "start:cli": "node index.js",
     "dev": "node --watch server.js",
-    "db:migrate:rag": "node scripts/migrate-rag.js"
+    "db:migrate:rag": "node scripts/migrate-rag.js",
+    "keys:vapid": "node scripts/generate-vapid-keys.js"
   },
   "keywords": [],
   "author": "",

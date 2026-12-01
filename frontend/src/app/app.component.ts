@@ -4,12 +4,13 @@ import { ClerkAuthService } from "./clerk-auth.service";
 import { FormsModule } from "@angular/forms";
 import { HttpErrorResponse } from "@angular/common/http";
 import { Task } from "./task.model";
+import { ProductivityComponent } from "./productivity.component";
 import { GeneratedPlan, PlannedTask, TaskService } from "./task.service";
 
 @Component({
   selector: "app-root",
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, ProductivityComponent],
   templateUrl: "./app.component.html",
   styleUrl: "./app.component.scss"
 })
