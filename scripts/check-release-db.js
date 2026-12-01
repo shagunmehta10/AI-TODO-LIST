@@ -8,7 +8,7 @@ try {
       WHERE table_schema = 'public'
         AND table_name = ANY($1::text[])
       ORDER BY table_name`,
-    [["todos", "task_embeddings", "reminders", "notes", "note_attachments", "push_subscriptions"]]
+    [["todos", "task_embeddings", "note_embeddings", "reminders", "notes", "note_attachments", "push_subscriptions"]]
   );
   const columns = await pool.query(
     `SELECT table_name, column_name, data_type, is_nullable
