@@ -19,6 +19,7 @@ export function createPlanAgentGraph({
   planner = generatePlan,
   reviewer = reviewPlan,
   maxIterations = 2,
+  fetch,
 } = {}) {
   const boundedMaxIterations = Number.isInteger(maxIterations)
     ? Math.max(1, Math.min(3, maxIterations))
@@ -42,7 +43,7 @@ export function createPlanAgentGraph({
         reviewFeedback: state.review?.feedback ?? "",
         retrievedTasks: state.retrievedTasks,
       },
-      { listExistingTasks: async () => state.existingTasks },
+      { listExistingTasks: async () => state.existingTasks, fetch },
     );
     return { plan, iteration: (state.iteration ?? 0) + 1 };
   };
@@ -55,7 +56,7 @@ export function createPlanAgentGraph({
       existingTasks: state.existingTasks,
       retrievedTasks: state.retrievedTasks,
       provider: state.provider,
-    });
+    }, { fetch });
     return { review };
   };
 
@@ -86,6 +87,7 @@ export async function generateAgentPlan(input, dependencies = {}) {
     planner: dependencies.planner ?? generatePlan,
     reviewer: dependencies.reviewer ?? reviewPlan,
     maxIterations: dependencies.maxIterations ?? 2,
+    fetch: dependencies.fetch,
   });
 
   const result = await graph.invoke({
