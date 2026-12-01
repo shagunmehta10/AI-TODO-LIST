@@ -9,6 +9,8 @@
     <button type="submit" [disabled]="reminderSaving || !reminderTitle.trim() || !reminderAt"><span *ngIf="!reminderSaving">Add reminder</span><span *ngIf="reminderSaving">Saving reminder…</span></button>
   </form>
   <div class="feature-actions"><button type="button" class="soft-button" (click)="enableNotifications()">Enable device notifications</button><span>Allow notifications when your browser asks.</span></div>
+  <div *ngIf="message" class="feature-message" role="status">{{ message }}</div>
+  <div *ngIf="error" class="feature-error" role="alert">{{ error }}</div>
   <div class="reminder-list">
     <div *ngIf="reminders.length === 0" class="feature-empty">No reminders yet. Add one above.</div>
     <article *ngFor="let reminder of reminders" class="reminder-row">
@@ -50,6 +52,7 @@
         </div>
       </div>
       <div class="editor-actions"><button type="button" class="soft-button" (click)="newNote()">Clear</button><button type="button" class="save-button" (click)="saveNote()" [disabled]="noteSaving">{{ noteSaving ? 'Saving note…' : 'Save note' }}</button></div>
+      <div *ngIf="noteSaving" class="save-progress" role="status">Saving note and attachments. Please keep this page open…</div>
       <div *ngIf="selectedNoteId !== null" class="saved-attachments">
         <strong>Attachments</strong>
         <div *ngFor="let note of notes" [hidden]="note.id !== selectedNoteId" class="saved-attachment-list">
