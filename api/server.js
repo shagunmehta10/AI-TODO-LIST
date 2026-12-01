@@ -74,10 +74,10 @@ function validateAttachments(value) {
   return value.map((item) => {
     if (typeof item?.fileName !== "string" || !item.fileName.trim() || item.fileName.length > 255 ||
         typeof item.mimeType !== "string" ||
-        !/^(image\/(png|jpeg|gif|webp)|application\/pdf|text\/plain)$/.test(item.mimeType) ||
+        !/^(image\/(png|jpeg|gif|webp)|application\/pdf|text\/plain|audio\/(webm|ogg|mpeg|mp4|wav|x-wav))$/.test(item.mimeType) ||
         typeof item.dataBase64 !== "string" ||
         !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(item.dataBase64)) {
-      throw new ValidationError("Invalid attachment. Use PNG, JPEG, GIF, WebP, PDF or text files.");
+      throw new ValidationError("Invalid attachment. Use PNG, JPEG, GIF, WebP, PDF, text or supported audio files.");
     }
     const bytes = Buffer.from(item.dataBase64, "base64");
     if (!bytes.length || bytes.length > 5 * 1024 * 1024) throw new ValidationError("Each attachment must be 1 byte to 5 MB.");
