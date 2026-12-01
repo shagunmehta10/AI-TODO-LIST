@@ -78,7 +78,7 @@ async function executeTool(name, args, context) {
   if (name === "list_tasks") return { tasks: safeResult((await taskService.listTasks(userId)).slice(0, 50)) };
   if (name === "search_task_history") {
     if (typeof context.retrieveRelevantTasks !== "function") return { tasks: [], message: "Task history retrieval is not configured." };
-    const tasks = await context.retrieveRelevantTasks({ goal: requireText(args.query, "Search query", 1000), userId, limit: Math.max(1, Math.min(8, Number(args.limit) || 5)) });
+    const tasks = await context.retrieveRelevantTasks({ goal: requireText(args.query, "Search query", 1000), userId, limit: Math.max(1, Math.min(8, Number(args.limit) || 5)), fetch: context.geminiFetch });
     return { tasks: safeResult(tasks) };
   }
   if (name === "add_task") {
@@ -136,6 +136,7 @@ async function executeTool(name, args, context) {
       query: requireText(args.query, "Search query", 1000),
       userId,
       limit: Math.max(1, Math.min(8, Number(args.limit) || 5)),
+      fetch: context.geminiFetch,
     });
     return { notes: safeResult(notes) };
   }
@@ -214,7 +215,7 @@ export function createWorkspaceAssistant(dependencies = {}) {
     })).filter((item) => item.parts[0].text) : [];
     const contents = [...safeHistory, { role: "user", parts: [{ text }] }];
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-    const context = { userId, taskService, expensesRepository, productivityRepository, retrieveRelevantTasks, retrieveRelevantNotes };
+    const context = { userId, taskService, expensesRepository, productivityRepository, retrieveRelevantTasks, retrieveRelevantNotes, geminiFetch };
     const actions = [];
 
     for (let turn = 0; turn < 5; turn += 1) {
