@@ -133,15 +133,20 @@ export function createApiServer({
         }
         await productivityRepository.retryStaleReminders();
         const due = await productivityRepository.claimDueReminders(100);
-        let sent = 0, failed = 0;
+        let sent = 0;
+        let failed = 0;
         for (const reminder of due) {
           try {
             const subscriptions = await productivityRepository.listPushSubscriptions(reminder.userId);
             let delivered = 0;
             for (const subscription of subscriptions) {
               try {
-                const result = await pushSender(subscription, { title: "TaskMind reminder", body: reminder.title, url: "/" });
-                if (result.expired) {
+                const result = await pushSender(subscription, {
+                  title: "TaskMind reminder",
+                  body: reminder.title,
+                  url: "/",
+                });
+                if (result?.expired) {
                   await productivityRepository.deletePushSubscription(reminder.userId, subscription.endpoint);
                 } else {
                   delivered += 1;
@@ -154,12 +159,9 @@ export function createApiServer({
             await productivityRepository.finishReminder(reminder.id, reminderSent ? "sent" : "failed");
             if (reminderSent) sent += 1;
             else failed += 1;
-          } catch { failed += 1; }
-            }
-            await productivityRepository.finishReminder(reminder.id, subscriptions.length ? "sent" : "failed");
-            if (subscriptions.length) sent += 1; else failed += 1;
           } catch {
-            await productivityRepository.finishReminder(reminder.id, "failed"); failed += 1;
+            await productivityRepository.finishReminder(reminder.id, "failed");
+            failed += 1;
           }
         }
         sendJson(response, 200, { processed: due.length, sent, failed }); return;
