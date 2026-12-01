@@ -108,3 +108,16 @@ test("response cache is isolated by authenticated user", async () => {
   await createGeminiFetch({ pool, userId: "user-2", fetchImpl })("https://example.test/generateContent", options);
   assert.equal(calls, 2);
 });
+
+test("Gemini 429 errors become a clear no-retry response", async () => {
+  const pool = fakePool();
+  const request = createGeminiFetch({
+    pool, userId: "user-1",
+    fetchImpl: async () => new Response(JSON.stringify({ error: { message: "provider quota details" } }), { status: 429 }),
+  });
+  const response = await request("https://example.test/generateContent", { method: "POST", body: '{"prompt":"quota"}' });
+  const payload = await response.json();
+  assert.equal(response.status, 429);
+  assert.match(payload.error.message, /stopped automatic retries/);
+  assert.equal(response.headers.get("retry-after"), "3600");
+});
