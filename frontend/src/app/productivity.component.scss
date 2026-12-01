@@ -37,3 +37,26 @@
 .save-progress{font-size:10px;color:#788a79;background:#f4f7f2;padding:8px 10px;border-radius:6px}
 @media(max-width:680px){.asset-library{padding:15px}.asset-grid{grid-template-columns:1fr 1fr;gap:8px}.asset-card{padding:8px}.asset-library-heading{align-items:flex-start}.asset-tabs{margin-right:-2px}.feature-page-heading{margin-top:2px}}
 @media(max-width:420px){.asset-grid{grid-template-columns:1fr}.asset-thumbnail{height:145px}}
+
+/* Dedicated notebook editor page */
+.note-editor-page{background:#fff;border:1px solid #e8ece6;border-radius:12px;padding:clamp(18px,3vw,30px);margin:18px 0;box-shadow:0 5px 24px rgba(35,53,39,.025)}
+.note-editor-page-heading{display:flex;align-items:flex-start;gap:18px;margin-bottom:22px}
+.note-editor-page-heading>div{padding-top:2px}
+.note-editor-page-heading h2{font:700 23px Manrope,sans-serif;color:#2c352e;margin:0}
+.note-editor-full{width:100%;max-width:100%;gap:14px}
+.note-editor-full .note-title{font-size:15px;padding:13px 14px}
+.note-editor-full>textarea{min-height:320px;font:13px/1.8 "DM Sans",sans-serif;padding:16px}
+.table-inserter{border:1px solid #e8ece6;border-radius:9px;padding:14px;background:#fbfcfa;display:grid;gap:12px}
+.table-inserter-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.table-inserter-heading strong{font:700 12px Manrope,sans-serif;color:#435146}
+.table-inserter-heading p{font-size:10px;color:#89948a;margin:4px 0 0}
+.table-size-controls{display:flex;gap:12px;flex-wrap:wrap}
+.table-size-controls label{display:flex;align-items:center;gap:7px;font-size:10px;color:#637265}
+.table-size-controls input{width:72px;border:1px solid #e1e8df;border-radius:5px;padding:7px;font:11px "DM Sans",sans-serif}
+.table-builder-scroll{overflow:auto;max-width:100%}
+.table-builder{border-collapse:collapse;min-width:100%;width:max-content}
+.table-builder td{border:1px solid #e2e9e0;padding:0;min-width:115px}
+.table-builder td input{width:100%;min-width:0;border:0;background:#fff;padding:9px;font:10px "DM Sans",sans-serif;color:#3e4b40}
+.table-builder tr:first-child td{background:#f0f5ef}
+.table-builder tr:first-child td input{font-weight:700}
+@media(max-width:600px){.note-editor-page-heading{flex-direction:column;gap:12px}.table-inserter-heading{align-items:flex-start;flex-direction:column}.note-editor-full>textarea{min-height:240px}}
