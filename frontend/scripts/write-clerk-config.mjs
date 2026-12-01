@@ -2,7 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
 const publishableKey = process.env.CLERK_PUBLISHABLE_KEY || "";
-const apiBaseUrl = (process.env.TASKMIND_API_URL || "").replace(/\\/$/, "");
+const apiBaseUrl = (process.env.TASKMIND_API_URL || "").replace(/\/$/, "");
 const outputPath = resolve("src/app/clerk-config.ts");
 
 await mkdir(dirname(outputPath), { recursive: true });
