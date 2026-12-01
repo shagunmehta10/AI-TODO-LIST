@@ -3,6 +3,7 @@ import { URL } from "node:url";
 import { createTaskService } from "../lib/task-service.js";
 import { ValidationError } from "../lib/task-validation.js";
 import { generateAgentPlan } from "../ai/agent-graph.js";
+import { authenticateRequest } from "./clerk-auth.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -68,7 +69,7 @@ function validateApprovalTasks(value) {
   });
 }
 
-export function createApiServer({ repository, service, allowedOrigin = "", planGenerator = generateAgentPlan, retrieveRelevantTasks = async () => [] } = {}) {
+export function createApiServer({ repository, service, allowedOrigin = "", planGenerator = generateAgentPlan, retrieveRelevantTasks = async () => [], authenticate = authenticateRequest, requireAuthentication = Boolean(process.env.CLERK_SECRET_KEY), claimLegacyTasks = false } = {}) {
   const taskService = service ?? createTaskService(repository);
   if (!taskService) throw new Error("A task service or repository is required.");
 
@@ -83,7 +84,7 @@ export function createApiServer({ repository, service, allowedOrigin = "", planG
       corsHeaders["access-control-allow-origin"] = allowedOrigin;
       corsHeaders["vary"] = "Origin";
       corsHeaders["access-control-allow-methods"] = "GET, POST, PATCH, DELETE, OPTIONS";
-      corsHeaders["access-control-allow-headers"] = "Content-Type";
+      corsHeaders["access-control-allow-headers"] = "Content-Type, Authorization";
     }
     if (request.method === "OPTIONS") {
       response.writeHead(204, corsHeaders);
@@ -99,15 +100,15 @@ export function createApiServer({ repository, service, allowedOrigin = "", planG
         return;
       }
       if (request.method === "GET" && path === "/api/tasks") {
-        sendJson(response, 200, { tasks: await taskService.listTasks() }, corsHeaders);
+        sendJson(response, 200, { tasks: await taskService.listTasks(user.userId) }, corsHeaders);
         return;
       }
       if (request.method === "GET" && path === "/api/tasks/search") {
-        sendJson(response, 200, { tasks: await taskService.searchTasks(url.searchParams.get("q")) }, corsHeaders);
+        sendJson(response, 200, { tasks: await taskService.searchTasks(url.searchParams.get("q"), user.userId) }, corsHeaders);
         return;
       }
       if (request.method === "POST" && path === "/api/tasks") {
-        const task = await taskService.createTask((await readJsonBody(request)).todo);
+        const task = await taskService.createTask((await readJsonBody(request)).todo, user.userId);
         sendJson(response, 201, { task }, corsHeaders);
         return;
       }
@@ -125,7 +126,7 @@ export function createApiServer({ repository, service, allowedOrigin = "", planG
         const created = [];
         for (const task of tasks) {
           const todo = `[Day ${task.day} · ${task.priority} · ${task.estimatedMinutes} min] ${task.title}`;
-          created.push(await taskService.createTask(todo));
+          created.push(await taskService.createTask(todo, user.userId));
         }
         sendJson(response, 201, { tasks: created, count: created.length }, corsHeaders);
         return;
@@ -133,7 +134,7 @@ export function createApiServer({ repository, service, allowedOrigin = "", planG
       const completionMatch = path.match(/^\/api\/tasks\/(\d+)$/);
       if (request.method === "PATCH" && completionMatch) {
         const body = await readJsonBody(request);
-        const task = await taskService.setTaskCompletion(completionMatch[1], body.completed);
+        const task = await taskService.setTaskCompletion(completionMatch[1], body.completed, user.userId);
         if (task?.message) {
           sendJson(response, 404, { error: task.message }, corsHeaders);
           return;
@@ -143,7 +144,7 @@ export function createApiServer({ repository, service, allowedOrigin = "", planG
       }
       const deleteMatch = path.match(/^\/api\/tasks\/(\d+)$/);
       if (request.method === "DELETE" && deleteMatch) {
-        const result = await taskService.deleteTask(deleteMatch[1]);
+        const result = await taskService.deleteTask(deleteMatch[1], user.userId);
         if (result?.message) {
           sendJson(response, 404, { error: result.message }, corsHeaders);
           return;
