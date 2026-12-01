@@ -364,6 +364,20 @@ export class ProductivityComponent implements OnInit, OnDestroy {
     });
   }
 
+  deleteAttachment(note: Note, attachment: Attachment): void {
+    if (!window.confirm("Permanently delete " + attachment.fileName + "?")) return;
+    this.http.delete<{ deleted: boolean }>("/api/notes/" + note.id + "/attachments/" + attachment.id).subscribe({
+      next: () => {
+        const url = this.attachmentUrls[attachment.id];
+        if (url) URL.revokeObjectURL(url);
+        delete this.attachmentUrls[attachment.id];
+        note.attachments = note.attachments.filter((item) => item.id !== attachment.id);
+        this.message = "Attachment deleted.";
+      },
+      error: (err) => this.setError(err, "Could not delete attachment.")
+    });
+  }
+
   openAttachment(note: Note, attachment: Attachment): void {
     this.http.get("/api/notes/" + note.id + "/attachments/" + attachment.id, { responseType: "blob" }).subscribe({
       next: (blob) => {
