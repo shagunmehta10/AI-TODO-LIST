@@ -501,11 +501,29 @@ export class ProductivityComponent implements OnInit, OnDestroy {
 
   linkifiedContent(value: string): string {
     const escaped = (value || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-    return escaped.replace(/(https?:\/\/[^\s<]+)/g, (url) => {
+    const linked = escaped.replace(/(https?:\/\/[^\s<]+)/g, (url) => {
       const clean = url.replace(/[),.!?;]+$/, "");
       const suffix = url.slice(clean.length);
       return '<a href="' + clean + '" target="_blank" rel="noopener noreferrer">' + clean + '</a>' + suffix;
-    }).replace(/\n/g, "<br>");
+    });
+    const lines = linked.split("\n");
+    const output: string[] = [];
+    for (let index = 0; index < lines.length;) {
+      if (lines[index].trim().startsWith("|") && lines[index].trim().endsWith("|")) {
+        const tableLines: string[] = [];
+        while (index < lines.length && lines[index].trim().startsWith("|") && lines[index].trim().endsWith("|")) {
+          tableLines.push(lines[index++]);
+        }
+        const rows = tableLines.filter((line) => !/^\|\s*:?-{3,}/.test(line.trim()));
+        const cells = rows.map((line) => line.trim().slice(1, -1).split("|").map((cell) => cell.trim()));
+        output.push("<table class=\"note-rendered-table\"><tbody>" + cells.map((row, rowIndex) =>
+          "<tr>" + row.map((cell) => rowIndex === 0 ? "<th>" + cell + "</th>" : "<td>" + cell + "</td>").join("") + "</tr>"
+        ).join("") + "</tbody></table>");
+      } else {
+        output.push(lines[index++]);
+      }
+    }
+    return output.join("<br>");
   }
 
   private fileToBase64(file: File): Promise<string> {
