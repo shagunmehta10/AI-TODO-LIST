@@ -13,6 +13,7 @@
     "start:cli": "node index.js",
     "dev": "node --watch server.js",
     "db:migrate:rag": "node scripts/migrate-rag.js",
+    "db:claim-legacy": "node scripts/claim-legacy-tasks.js",
     "keys:vapid": "node scripts/generate-vapid-keys.js"
   },
   "keywords": [],
