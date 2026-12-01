@@ -8,7 +8,10 @@ export const clerkAuthInterceptor: HttpInterceptorFn = (request, next) => {
 
   if (!request.url.startsWith("/api/")) return next(request);
 
-  return from(auth.getToken()).pipe(
+  // Never send a protected API request until Clerk has completed initialization.
+  // This prevents requests from racing the asynchronous browser SDK startup.
+  return from(auth.initialize()).pipe(
+    switchMap(() => from(auth.getToken())),
     switchMap((token) => {
       if (!token) return next(request);
       return next(request.clone({
