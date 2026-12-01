@@ -50,9 +50,13 @@
       <div class="editor-actions"><button type="button" class="soft-button" (click)="newNote()">Clear</button><button type="button" class="save-button" (click)="saveNote()" [disabled]="busy">{{ busy ? 'Saving…' : 'Save note' }}</button></div>
       <div *ngIf="selectedNoteId !== null" class="saved-attachments">
         <strong>Attachments</strong>
-        <button *ngFor="let note of notes" type="button" class="attachment-link" (click)="editNote(note)" [hidden]="note.id !== selectedNoteId">
-          <span *ngFor="let file of note.attachments" (click)="openAttachment(note, file); $event.stopPropagation()">{{ file.fileName }} ↗</span>
-        </button>
+        <div *ngFor="let note of notes" [hidden]="note.id !== selectedNoteId" class="saved-attachment-list">
+          <div *ngFor="let file of note.attachments" class="saved-attachment">
+            <img *ngIf="isImage(file) && attachmentUrl(file)" [src]="attachmentUrl(file)" [alt]="file.fileName" class="attachment-image">
+            <audio *ngIf="isAudio(file) && attachmentUrl(file)" controls [src]="attachmentUrl(file)"></audio>
+            <button type="button" class="attachment-link" (click)="openAttachment(note, file)">{{ file.fileName }} · Download</button>
+          </div>
+        </div>
         <button type="button" class="delete-note" (click)="deleteSelectedNote()">Delete this note</button>
       </div>
     </div>
