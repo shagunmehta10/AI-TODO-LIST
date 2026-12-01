@@ -1,18 +1,27 @@
 {
-  "name": "ai-to-do-app-for-crud-operation-db",
+  "name": "taskmind-ai",
   "version": "1.0.0",
   "type": "module",
   "main": "index.js",
   "scripts": {
-    "generate": "drizzle-kit generate",
-    "migrate": "drizzle-kit migrate",
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "studio": "drizzle-kit studio"
+    "start": "node server.js",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:studio": "drizzle-kit studio",
+    "test": "node --test",
+    "test:gemini": "node scripts/gemini-smoke.js",
+    "start:cli": "node index.js",
+    "dev": "node --watch server.js",
+    "db:migrate:rag": "node scripts/migrate-rag.js",
+    "db:claim-legacy": "node scripts/claim-legacy-tasks.js",
+    "db:check-release": "node scripts/check-release-db.js",
+    "keys:vapid": "node scripts/generate-vapid-keys.js",
+    "db:migrate:notebook-rag": "node scripts/migrate-notebook-rag.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "description": "",
+  "description": "An agentic AI productivity assistant with multi-provider LLM support.",
   "devDependencies": {
     "@types/node": "^25.9.3",
     "@types/pg": "^8.20.0",
@@ -20,7 +29,10 @@
     "tsx": "^4.22.4"
   },
   "dependencies": {
+    "@clerk/backend": "^3.34.0",
     "@google/generative-ai": "^0.24.1",
+    "@langchain/core": "^1.5.1",
+    "@langchain/langgraph": "^1.7.5",
     "dotenv": "^17.4.2",
     "drizzle-orm": "^0.45.2",
     "openai": "^6.42.0",
