@@ -16,6 +16,7 @@ export interface GeneratedPlan {
   provider: "gemini" | "openai";
   summary: string;
   tasks: PlannedTask[];
+  agentWorkflow?: { agents: string[]; attempts: number; retrievedContextCount: number; status: string };
 }
 interface PlanResponse { plan: GeneratedPlan; }
 interface ApprovedTasksResponse { tasks: Task[]; count: number; }

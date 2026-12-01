@@ -42,7 +42,7 @@
         <div *ngIf="planSuccess" class="notice success-notice" role="status">{{ planSuccess }}</div>
         <div *ngIf="planning" class="planner-loading" role="status"><span class="loader"></span> Building a thoughtful, achievable plan...</div>
         <section *ngIf="plan as generatedPlan" class="plan-preview" aria-live="polite">
-          <div class="plan-summary"><div><p class="eyebrow">YOUR PROPOSED PLAN · {{ generatedPlan.provider | uppercase }}</p><h3>{{ generatedPlan.summary }}</h3></div><span class="plan-count">{{ generatedPlan.tasks.length }} steps</span></div>
+          <div class="plan-summary"><div><p class="eyebrow">YOUR PROPOSED PLAN · {{ generatedPlan.provider | uppercase }}</p><h3>{{ generatedPlan.summary }}</h3><p class="panel-description" *ngIf="generatedPlan.agentWorkflow as workflow">Grounded with {{ workflow.retrievedContextCount }} relevant task memories · {{ workflow.attempts }} planning attempt(s)</p></div><span class="plan-count">{{ generatedPlan.tasks.length }} steps</span></div>
           <article class="planned-task" *ngFor="let item of generatedPlan.tasks; let i = index">
             <span class="planned-number">{{ i + 1 }}</span>
             <div class="planned-copy"><strong>{{ item.title }}</strong><p>{{ item.reason }}</p><div class="planned-meta"><span>Day {{ item.day }}</span><span>{{ item.estimatedMinutes }} min</span><span class="priority" [class.priority-high]="item.priority === 'high'">{{ item.priority }} priority</span></div></div>

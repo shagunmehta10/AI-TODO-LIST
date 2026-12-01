@@ -1,4 +1,4 @@
-﻿import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
+import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { generatePlan } from "./plan-generator.js";
 import { reviewPlan } from "./plan-reviewer.js";
 
@@ -6,18 +6,16 @@ const AgentState = Annotation.Root({
   goal: Annotation(),
   durationDays: Annotation(),
   provider: Annotation(),
-  existingTasks: Annotation({
-    default: () => [],
-  }),
+  existingTasks: Annotation({ default: () => [] }),
+  retrievedTasks: Annotation({ default: () => [] }),
   plan: Annotation(),
   review: Annotation(),
-  iteration: Annotation({
-    default: () => 0,
-  }),
+  iteration: Annotation({ default: () => 0 }),
 });
 
 export function createPlanAgentGraph({
   listExistingTasks = async () => [],
+  retrieveRelevantTasks = async () => [],
   planner = generatePlan,
   reviewer = reviewPlan,
   maxIterations = 2,
@@ -26,13 +24,15 @@ export function createPlanAgentGraph({
     ? Math.max(1, Math.min(3, maxIterations))
     : 2;
 
-  // Context Agent
-  const loadContext = async () => ({
-    existingTasks: await listExistingTasks(),
-    iteration: 0,
-  });
+  // Load the user's full task list for duplicate checks and semantically relevant history for grounding.
+  const loadContext = async (state) => {
+    const [existingTasks, retrievedTasks] = await Promise.all([
+      listExistingTasks(),
+      retrieveRelevantTasks({ goal: state.goal, provider: state.provider, limit: 5 }),
+    ]);
+    return { existingTasks, retrievedTasks, iteration: 0 };
+  };
 
-  // Planner Agent
   const plannerAgent = async (state) => {
     const plan = await planner(
       {
@@ -40,41 +40,28 @@ export function createPlanAgentGraph({
         durationDays: state.durationDays,
         provider: state.provider,
         reviewFeedback: state.review?.feedback ?? "",
+        retrievedTasks: state.retrievedTasks,
       },
-      {
-        listExistingTasks: async () => state.existingTasks,
-      },
+      { listExistingTasks: async () => state.existingTasks },
     );
-
-    return {
-      plan,
-      iteration: (state.iteration ?? 0) + 1,
-    };
+    return { plan, iteration: (state.iteration ?? 0) + 1 };
   };
 
-  // Reviewer Agent
   const reviewerAgent = async (state) => {
     const review = await reviewer({
       plan: state.plan,
       goal: state.goal,
       durationDays: state.durationDays,
       existingTasks: state.existingTasks,
+      retrievedTasks: state.retrievedTasks,
       provider: state.provider,
     });
-
     return { review };
   };
 
-  // Conditional workflow routing
   const routeAfterReview = (state) => {
-    if (state.review?.approved) {
-      return END;
-    }
-
-    if ((state.iteration ?? 0) < boundedMaxIterations) {
-      return "planner_agent";
-    }
-
+    if (state.review?.approved) return END;
+    if ((state.iteration ?? 0) < boundedMaxIterations) return "planner_agent";
     return END;
   };
 
@@ -92,10 +79,10 @@ export function createPlanAgentGraph({
     .compile();
 }
 
-// Generate and validate the agent plan
 export async function generateAgentPlan(input, dependencies = {}) {
   const graph = createPlanAgentGraph({
     listExistingTasks: dependencies.listExistingTasks,
+    retrieveRelevantTasks: dependencies.retrieveRelevantTasks,
     planner: dependencies.planner ?? generatePlan,
     reviewer: dependencies.reviewer ?? reviewPlan,
     maxIterations: dependencies.maxIterations ?? 2,
@@ -108,14 +95,10 @@ export async function generateAgentPlan(input, dependencies = {}) {
   });
 
   if (!result.review?.approved) {
-    const error = new Error(
-      result.review?.feedback ||
-        "The Reviewer Agent could not approve a reliable plan. Please try again.",
-    );
-
+    const error = new Error(result.review?.feedback ||
+      "The Reviewer Agent could not approve a reliable plan. Please try again.");
     error.statusCode = 422;
     error.review = result.review;
-
     throw error;
   }
 
@@ -123,8 +106,9 @@ export async function generateAgentPlan(input, dependencies = {}) {
     ...result.plan,
     review: result.review,
     agentWorkflow: {
-      agents: ["planner", "reviewer"],
+      agents: ["context", "retrieval", "planner", "reviewer"],
       attempts: result.iteration ?? 0,
+      retrievedContextCount: result.retrievedTasks?.length ?? 0,
       status: "approved_for_user_review",
     },
   };

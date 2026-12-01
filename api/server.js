@@ -68,7 +68,7 @@ function validateApprovalTasks(value) {
   });
 }
 
-export function createApiServer({ repository, service, allowedOrigin = "", planGenerator = generateAgentPlan } = {}) {
+export function createApiServer({ repository, service, allowedOrigin = "", planGenerator = generateAgentPlan, retrieveRelevantTasks = async () => [] } = {}) {
   const taskService = service ?? createTaskService(repository);
   if (!taskService) throw new Error("A task service or repository is required.");
 
@@ -115,6 +115,7 @@ export function createApiServer({ repository, service, allowedOrigin = "", planG
         const input = validatePlanRequest(await readJsonBody(request));
         const plan = await planGenerator(input, {
           listExistingTasks: () => taskService.listTasks(),
+          retrieveRelevantTasks,
         });
         sendJson(response, 200, { plan }, corsHeaders);
         return;

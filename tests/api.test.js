@@ -238,3 +238,24 @@ test("plan approval rejects invalid task details", async () => {
     assert.equal(response.status, 400);
   });
 });
+
+test("AI planning endpoint forwards semantic retrieval to the LangGraph dependency", async () => {
+  const expected = [{ id: 8, todo: "Practice system design", completed: false, similarity: 0.88 }];
+  let receivedRetriever;
+  await withServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/ai/plan`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ goal: "Prepare for a system design interview", durationDays: 5, provider: "gemini" }),
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual((await response.json()).plan, { summary: "RAG plan", tasks: [] });
+    assert.deepEqual(await receivedRetriever({ goal: "Prepare for a system design interview" }), expected);
+  }, {
+    retrieveRelevantTasks: async () => expected,
+    planGenerator: async (_input, dependencies) => {
+      receivedRetriever = dependencies.retrieveRelevantTasks;
+      return { summary: "RAG plan", tasks: [] };
+    },
+  });
+});
