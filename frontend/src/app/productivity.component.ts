@@ -42,6 +42,9 @@ export class ProductivityComponent implements OnInit, OnDestroy {
   selectedNoteId: number | null = null;
   selectedAssetCategory: AssetCategory = "all";
   isCreatingNote = false;
+  notebookScreen: "library" | "editor" = "library";
+  tableRows = 3;
+  tableColumns = 3;
   selectedFiles: File[] = [];
   reminderSaving = false;
   noteSaving = false;
@@ -216,6 +219,7 @@ export class ProductivityComponent implements OnInit, OnDestroy {
   searchNotes(): void { void this.loadNotes().catch(() => undefined); }
 
   newNote(): void {
+    this.notebookScreen = "editor";
     this.selectedNoteId = null;
     this.noteTitle = "";
     this.noteContent = "";
@@ -230,12 +234,32 @@ export class ProductivityComponent implements OnInit, OnDestroy {
   }
 
   editNote(note: Note): void {
+    this.notebookScreen = "editor";
     this.isCreatingNote = false;
     this.selectedNoteId = note.id;
     this.noteTitle = note.title;
     this.noteContent = note.content;
     this.selectedFiles = [];
+    this.message = "";
     this.error = "";
+  }
+
+  backToNotebook(): void {
+    if (this.noteSaving) return;
+    this.notebookScreen = "library";
+    this.error = "";
+    this.message = "";
+  }
+
+  insertTable(): void {
+    const rows = Math.max(1, Math.min(20, Number(this.tableRows) || 1));
+    const columns = Math.max(1, Math.min(10, Number(this.tableColumns) || 1));
+    const header = "| " + Array.from({ length: columns }, (_, i) => "Column " + (i + 1)).join(" | ") + " |";
+    const divider = "| " + Array.from({ length: columns }, () => "---").join(" | ") + " |";
+    const body = Array.from({ length: rows }, () => "| " + Array.from({ length: columns }, () => " ").join(" | ") + " |");
+    const table = [header, divider, ...body].join("\n");
+    this.noteContent = (this.noteContent.trimEnd() ? this.noteContent.trimEnd() + "\n\n" : "") + table + "\n";
+    this.message = "Table inserted. Replace the column names and fill in the cells in the note editor.";
   }
 
   onFilesSelected(event: Event): void {
@@ -395,6 +419,7 @@ export class ProductivityComponent implements OnInit, OnDestroy {
       }
       this.selectedFiles = [];
       this.isCreatingNote = false;
+      this.notebookScreen = "library";
       this.message += " Reloading saved copy…";
       try {
         await this.loadNotes();
