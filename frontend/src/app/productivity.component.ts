@@ -396,21 +396,27 @@ export class ProductivityComponent implements OnInit, OnDestroy {
   }
 
   openAttachment(note: Note, attachment: Attachment): void {
+    const pdfWindow = attachment.mimeType === "application/pdf" ? window.open("about:blank", "_blank") : null;
     this.http.get("/api/notes/" + note.id + "/attachments/" + attachment.id, { responseType: "blob" }).subscribe({
       next: (blob) => {
         const url = URL.createObjectURL(blob);
-        if (attachment.mimeType === "application/pdf") {
-          window.open(url, "_blank", "noopener,noreferrer");
+        if (attachment.mimeType === "application/pdf" && pdfWindow) {
+          pdfWindow.location.href = url;
           window.setTimeout(() => URL.revokeObjectURL(url), 60000);
           return;
         }
+        if (pdfWindow) pdfWindow.close();
         const link = document.createElement("a");
         link.href = url;
         link.download = attachment.fileName;
+        link.target = attachment.mimeType === "application/pdf" ? "_blank" : "_self";
         link.click();
-        window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+        window.setTimeout(() => URL.revokeObjectURL(url), 60000);
       },
-      error: (err) => this.setError(err, "Could not open attachment.")
+      error: (err) => {
+        if (pdfWindow) pdfWindow.close();
+        this.setError(err, "Could not open attachment.");
+      }
     });
   }
 
