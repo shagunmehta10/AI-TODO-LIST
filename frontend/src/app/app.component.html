@@ -12,6 +12,7 @@
       <button type="button" class="nav-link" [class.active]="activePage === 'assistant'" [attr.aria-current]="activePage === 'assistant' ? 'page' : null" (click)="setPage('assistant')"><span class="nav-icon">✳</span><span>AI assistant</span></button>
       <button type="button" class="nav-link" [class.active]="activePage === 'reminders'" [attr.aria-current]="activePage === 'reminders' ? 'page' : null" (click)="setPage('reminders')"><span class="nav-icon">◷</span><span>Reminders</span></button>
       <button type="button" class="nav-link" [class.active]="activePage === 'notebook'" [attr.aria-current]="activePage === 'notebook' ? 'page' : null" (click)="setPage('notebook')"><span class="nav-icon">▧</span><span>Notebook</span></button>
+      <button type="button" class="nav-link" [class.active]="activePage === 'expenses'" [attr.aria-current]="activePage === 'expenses' ? 'page' : null" (click)="setPage('expenses')"><span class="nav-icon">₹</span><span>Expenses</span></button>
     </nav>
     <div class="sidebar-bottom">
       <div class="help-card"><div class="help-icon">✦</div><strong>A little more focus.</strong><p>Turn the things on your mind into a plan you can act on.</p></div>
@@ -78,6 +79,7 @@
       </section>
       </ng-container>
       <app-productivity [view]="activePage === 'reminders' ? 'reminders' : activePage === 'notebook' ? 'notebook' : 'none'"></app-productivity>
+      <app-expenses *ngIf="activePage === 'expenses'"></app-expenses>
 
       <footer class="page-footer"><span>© 2026 TaskMind AI</span><span>Less overwhelm. More intention.</span></footer>
     </section>

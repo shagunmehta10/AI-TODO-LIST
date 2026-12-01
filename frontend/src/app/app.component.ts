@@ -5,14 +5,15 @@ import { FormsModule } from "@angular/forms";
 import { HttpErrorResponse } from "@angular/common/http";
 import { Task } from "./task.model";
 import { ProductivityComponent } from "./productivity.component";
+import { ExpensesComponent } from "./expenses.component";
 import { GeneratedPlan, PlannedTask, TaskService } from "./task.service";
 
-type WorkspacePage = "overview" | "tasks" | "assistant" | "reminders" | "notebook";
+type WorkspacePage = "overview" | "tasks" | "assistant" | "reminders" | "notebook" | "expenses";
 
 @Component({
   selector: "app-root",
   standalone: true,
-  imports: [CommonModule, FormsModule, ProductivityComponent],
+  imports: [CommonModule, FormsModule, ProductivityComponent, ExpensesComponent],
   templateUrl: "./app.component.html",
   styleUrl: "./app.component.scss"
 })
@@ -26,7 +27,7 @@ export class AppComponent implements OnInit, AfterViewChecked {
   signedIn: boolean | null = null;
   activePage: WorkspacePage = "overview";
   get activePageTitle(): string {
-    return ({ overview: "Overview", tasks: "My tasks", assistant: "AI assistant", reminders: "Reminders", notebook: "Notebook" } as const)[this.activePage];
+    return ({ overview: "Overview", tasks: "My tasks", assistant: "AI assistant", reminders: "Reminders", notebook: "Notebook", expenses: "Expenses" } as const)[this.activePage];
   }
 
   setPage(page: WorkspacePage): void {
