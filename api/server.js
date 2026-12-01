@@ -14,18 +14,21 @@ function sendJson(response, statusCode, payload, extraHeaders = {}) {
 }
 
 async function readJsonBody(request) {
-  let body = "";
+  const chunks = [];
+  let totalBytes = 0;
   for await (const chunk of request) {
-    body += chunk;
-    if (Buffer.byteLength(body, "utf8") > MAX_BODY_BYTES) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    totalBytes += buffer.length;
+    if (totalBytes > MAX_BODY_BYTES) {
       const error = new Error("Request body is too large.");
       error.statusCode = 413;
       throw error;
     }
+    chunks.push(buffer);
   }
-  if (!body) return {};
+  if (!totalBytes) return {};
   try {
-    const parsed = JSON.parse(body);
+    const parsed = JSON.parse(Buffer.concat(chunks, totalBytes).toString("utf8"));
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
     return parsed;
   } catch {
