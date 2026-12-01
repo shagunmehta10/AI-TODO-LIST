@@ -13,6 +13,8 @@ interface Note {
   id: number; title: string; content: string; createdAt: string; updatedAt: string;
   attachments: Attachment[];
 }
+type AssetCategory = "all" | "pdf" | "images" | "audio" | "links";
+interface NotebookAsset { note: Note; attachment?: Attachment; url?: string; }
 interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
@@ -37,6 +39,7 @@ export class ProductivityComponent implements OnInit, OnDestroy {
   noteContent = "";
   noteQuery = "";
   selectedNoteId: number | null = null;
+  selectedAssetCategory: AssetCategory = "all";
   selectedFiles: File[] = [];
   reminderSaving = false;
   noteSaving = false;
@@ -49,6 +52,31 @@ export class ProductivityComponent implements OnInit, OnDestroy {
   private mediaRecorder: MediaRecorder | null = null;
   private recordingChunks: BlobPart[] = [];
   private attachmentUrls: Record<number, string> = {};
+
+  get notebookAssets(): NotebookAsset[] {
+    const assets: NotebookAsset[] = [];
+    for (const note of this.notes) {
+      for (const attachment of note.attachments ?? []) {
+        const type = attachment.mimeType.toLowerCase();
+        const category = type === "application/pdf" ? "pdf"
+          : type.startsWith("audio/") ? "audio"
+          : type.startsWith("image/") ? "images" : "all";
+        if (this.selectedAssetCategory === "all" || this.selectedAssetCategory === category ||
+            (this.selectedAssetCategory === "images" && /screenshot/i.test(attachment.fileName))) {
+          assets.push({ note, attachment });
+        }
+      }
+      if (this.selectedAssetCategory === "all" || this.selectedAssetCategory === "links") {
+        const urls = note.content.match(/https?:\/\/[^\s<]+/g) ?? [];
+        for (const url of urls) assets.push({ note, url: url.replace(/[),.!?;]+$/, "") });
+      }
+    }
+    return assets;
+  }
+
+  selectAssetCategory(category: AssetCategory): void {
+    this.selectedAssetCategory = category;
+  }
 
   ngOnInit(): void {
     // Wait for Clerk initialization before making protected API requests.
