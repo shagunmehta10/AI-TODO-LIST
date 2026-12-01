@@ -16,7 +16,7 @@ export function createNoteRagRetriever({ pool, ...dependencies } = {}) {
     throw new Error("A PostgreSQL pool is required for notebook RAG.");
   }
 
-  return async function retrieveRelevantNotes({ query, provider = process.env.AI_PROVIDER ?? "gemini", limit = 5, userId } = {}) {
+  return async function retrieveRelevantNotes({ query, provider = process.env.AI_PROVIDER ?? "gemini", limit = 5, userId, fetch: requestFetch } = {}) {
     if (typeof userId !== "string" || !userId.trim()) {
       throw new Error("An authenticated user is required for notebook retrieval.");
     }
@@ -30,6 +30,7 @@ export function createNoteRagRetriever({ pool, ...dependencies } = {}) {
       [userId, MAX_NOTES_TO_INDEX],
     );
     const notes = notesResult.rows ?? [];
+    const embeddingDependencies = requestFetch ? { ...dependencies, fetch: requestFetch } : dependencies;
     if (!notes.length) return [];
 
     const identity = embeddingIdentity(provider, dependencies);
@@ -41,7 +42,7 @@ export function createNoteRagRetriever({ pool, ...dependencies } = {}) {
     const noteHash = (note) => contentHash(`${identity}\\0${noteText(note)}`);
     const missing = notes.filter((note) => indexed.get(note.id) !== noteHash(note));
     if (missing.length) {
-      const vectors = await createEmbeddings(missing.map(noteText), provider, dependencies);
+      const vectors = await createEmbeddings(missing.map(noteText), provider, embeddingDependencies);
       if (vectors.length !== missing.length) throw new Error("The embedding provider returned an incomplete note batch.");
       for (let i = 0; i < missing.length; i += 1) {
         const note = missing[i];
@@ -56,7 +57,7 @@ export function createNoteRagRetriever({ pool, ...dependencies } = {}) {
       }
     }
 
-    const [queryEmbedding] = await createEmbeddings([searchText], provider, dependencies, "RETRIEVAL_QUERY");
+    const [queryEmbedding] = await createEmbeddings([searchText], provider, embeddingDependencies, "RETRIEVAL_QUERY");
     const result = await pool.query(
       `SELECT n.id, n.title, LEFT(n.content, 5000) AS content,
               1 - (e.embedding <=> $1::vector) AS similarity
