@@ -15,6 +15,13 @@
       "when": 1796060000000,
       "tag": "0001_task_completion",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796085600000,
+      "tag": "0003_clerk_user_ownership",
+      "breakpoints": true
     }
   ]
 }
