@@ -1,6 +1,6 @@
 import { CommonModule } from "@angular/common";
 import { HttpClient, HttpParams } from "@angular/common/http";
-import { Component, OnDestroy, OnInit, inject } from "@angular/core";
+import { Component, Input, OnDestroy, OnInit, inject } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { ClerkAuthService } from "./clerk-auth.service";
 
@@ -28,6 +28,7 @@ interface BeforeInstallPromptEvent extends Event {
   styleUrl: "./productivity.component.scss"
 })
 export class ProductivityComponent implements OnInit, OnDestroy {
+  @Input() view: "all" | "reminders" | "notebook" = "all";
   private readonly http = inject(HttpClient);
   private readonly clerkAuth = inject(ClerkAuthService);
   private dataLoaded = false;
