@@ -56,7 +56,7 @@ export class ProductivityComponent implements OnInit, OnDestroy {
       if (signedIn === true && !this.dataLoaded) {
         this.dataLoaded = true;
         this.loadReminders();
-        this.loadNotes();
+        void this.loadNotes().catch(() => undefined);
       } else if (signedIn === false) {
         this.dataLoaded = false;
         this.reminders = [];
@@ -155,25 +155,28 @@ export class ProductivityComponent implements OnInit, OnDestroy {
     this.mediaRecorder?.stream.getTracks().forEach((track) => track.stop());
   }
 
-  loadNotes(): void {
+  loadNotes(): Promise<void> {
     let params = new HttpParams();
     if (this.noteQuery.trim()) params = params.set("q", this.noteQuery.trim());
-    this.http.get<{ notes: Note[] }>("/api/notes", { params }).subscribe({
-      next: (result) => {
-        this.notes = result.notes;
-        for (const note of result.notes) {
-          for (const attachment of note.attachments ?? []) {
-            if (attachment.mimeType.startsWith("image/") || attachment.mimeType.startsWith("audio/")) {
-              this.loadAttachmentPreview(note, attachment);
+    return new Promise((resolve, reject) => {
+      this.http.get<{ notes: Note[] }>("/api/notes", { params }).subscribe({
+        next: (result) => {
+          this.notes = result.notes;
+          for (const note of result.notes) {
+            for (const attachment of note.attachments ?? []) {
+              if (attachment.mimeType.startsWith("image/") || attachment.mimeType.startsWith("audio/")) {
+                this.loadAttachmentPreview(note, attachment);
+              }
             }
           }
-        }
-      },
-      error: (err) => this.setError(err, "Could not load notebook.")
+          resolve();
+        },
+        error: (err) => { this.setError(err, "Could not load notebook."); reject(err); }
+      });
     });
   }
 
-  searchNotes(): void { this.loadNotes(); }
+  searchNotes(): void { void this.loadNotes().catch(() => undefined); }
 
   newNote(): void {
     this.selectedNoteId = null;
@@ -347,9 +350,15 @@ export class ProductivityComponent implements OnInit, OnDestroy {
         this.message = "Note updated.";
       }
       this.selectedFiles = [];
-      this.loadNotes();
+      this.message += " Reloading saved copy…";
+      try {
+        await this.loadNotes();
+        this.message = "Saved successfully and reloaded from the database.";
+      } catch {
+        this.message = "Save request succeeded, but the notebook could not reload. Check your connection before leaving this page.";
+      }
     } catch (err) {
-      this.setError(err, "Could not save note.");
+      this.setError(err, "Could not save note. Your changes may not have been stored.");
     } finally {
       this.busy = false;
     }
@@ -390,14 +399,28 @@ export class ProductivityComponent implements OnInit, OnDestroy {
     this.http.get("/api/notes/" + note.id + "/attachments/" + attachment.id, { responseType: "blob" }).subscribe({
       next: (blob) => {
         const url = URL.createObjectURL(blob);
+        if (attachment.mimeType === "application/pdf") {
+          window.open(url, "_blank", "noopener,noreferrer");
+          window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+          return;
+        }
         const link = document.createElement("a");
         link.href = url;
         link.download = attachment.fileName;
         link.click();
-        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        window.setTimeout(() => URL.revokeObjectURL(url), 5000);
       },
-      error: (err) => this.setError(err, "Could not download attachment.")
+      error: (err) => this.setError(err, "Could not open attachment.")
     });
+  }
+
+  linkifiedContent(value: string): string {
+    const escaped = (value || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    return escaped.replace(/(https?:\/\/[^\s<]+)/g, (url) => {
+      const clean = url.replace(/[),.!?;]+$/, "");
+      const suffix = url.slice(clean.length);
+      return '<a href="' + clean + '" target="_blank" rel="noopener noreferrer">' + clean + '</a>' + suffix;
+    }).replace(/\n/g, "<br>");
   }
 
   private fileToBase64(file: File): Promise<string> {
