@@ -172,7 +172,9 @@ export class ProductivityComponent implements OnInit, OnDestroy {
       const permission = await Notification.requestPermission();
       if (permission !== "granted") throw new Error("Notification permission was not granted.");
       const { publicKey } = await this.http.get<{ publicKey: string }>(this.api("/api/push/public-key")).toPromise() as { publicKey: string };
-      const registration = await navigator.serviceWorker.ready;
+      // Register the app's push service worker before waiting for it to become active.
+      const registration = await navigator.serviceWorker.register("/sw.js");
+      await navigator.serviceWorker.ready;
       const subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: new Uint8Array(this.urlBase64ToBytes(publicKey))
