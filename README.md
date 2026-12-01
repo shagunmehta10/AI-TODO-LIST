@@ -29,8 +29,13 @@ TaskMind AI is an AI productivity workspace built with an Angular 22 client, Nod
    - `OPENAI_EMBEDDING_MODEL`: optional OpenAI embedding model (defaults to `text-embedding-3-small`)
    - `LANGSMITH_TRACING`: set to `true` to enable LangSmith traces for LangChain/LangGraph runs
    - `LANGSMITH_API_KEY`: optional LangSmith key when tracing is enabled
-   - `FRONTEND_ORIGIN`: exact browser origin allowed by API CORS, for example `http://localhost:4200`
+   - `FRONTEND_ORIGIN`: comma-separated exact browser origins allowed by API CORS; configure the preview Vercel origin on the preview Render service and the production Vercel domain on the production Render service
    - `PORT`: API port (defaults to 3000)
+   - `CLERK_SECRET_KEY`: backend-only Clerk Secret Key; never expose it to the frontend
+   - `CLERK_AUTHORIZED_PARTIES`: comma-separated exact frontend origins accepted by Clerk token verification
+   - `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`: Web Push credentials
+   - `REMINDER_CRON_SECRET`: shared secret used only by the scheduled reminder dispatcher
+   - `TASKMIND_API_URL`: API origin used by the reminder dispatcher and Angular frontend build; set to the preview API for Vercel Preview builds and the production API for Vercel Production builds
 
 3. Apply the database migration:
 
