@@ -21,6 +21,8 @@ export interface GeneratedPlan {
 }
 interface PlanResponse { plan: GeneratedPlan; }
 interface ApprovedTasksResponse { tasks: Task[]; count: number; }
+export interface AssistantMessage { role: "user" | "model"; text: string; }
+export interface AssistantResponse { reply: string; actions: Array<{ tool: string; success: boolean; error?: string }>; }
 
 @Injectable({ providedIn: "root" })
 export class TaskService {
@@ -44,6 +46,9 @@ export class TaskService {
   }
   remove(id: number): Observable<Task> {
     return this.http.delete<TaskResponse>(`${this.apiUrl}/${id}`).pipe(map((response) => response.task));
+  }
+  sendAssistantMessage(message: string, history: AssistantMessage[]): Observable<AssistantResponse> {
+    return this.http.post<AssistantResponse>(TASKMIND_API_URL + "/api/ai/assistant", { message, history });
   }
   generatePlan(goal: string, durationDays: number, provider: "gemini" | "openai"): Observable<GeneratedPlan> {
     return this.http.post<PlanResponse>(`${TASKMIND_API_URL}/api/ai/plan`, { goal, durationDays, provider })
