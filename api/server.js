@@ -122,6 +122,7 @@ export function createApiServer({
   planGenerator = generateAgentPlan,
   workspaceAssistant = createWorkspaceAssistant(),
   retrieveRelevantTasks = async () => [],
+  retrieveRelevantNotes = async () => [],
   productivityRepository,
   expensesRepository,
   pushSender,
@@ -236,6 +237,7 @@ export function createApiServer({
           expensesRepository,
           productivityRepository,
           retrieveRelevantTasks,
+          retrieveRelevantNotes,
         });
         sendJson(response, 200, result, corsHeaders); return;
       }
