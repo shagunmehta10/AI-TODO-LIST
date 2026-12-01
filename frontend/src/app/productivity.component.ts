@@ -278,6 +278,14 @@ export class ProductivityComponent implements OnInit, OnDestroy {
       Array.from({ length: columns }, (_, column) => this.tableData[row]?.[column] ?? ""));
   }
 
+  updateTableCell(rowIndex: number, columnIndex: number, value: string): void {
+    if (!Number.isInteger(rowIndex) || !Number.isInteger(columnIndex) ||
+        rowIndex < 0 || rowIndex >= this.tableData.length ||
+        columnIndex < 0 || columnIndex >= this.tableColumns) return;
+    this.tableData = this.tableData.map((row, index) =>
+      index === rowIndex ? row.map((cell, column) => column === columnIndex ? value : cell) : row);
+  }
+
   insertTable(): void {
     this.resizeTable();
     const header = "| " + this.tableData[0].map((value, i) => (value.trim() || "Column " + (i + 1)).replace(/\|/g, "\\|")).join(" | ") + " |";
