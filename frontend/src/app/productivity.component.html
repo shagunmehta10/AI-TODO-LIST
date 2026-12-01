@@ -6,7 +6,7 @@
   <form class="reminder-form" (ngSubmit)="addReminder()">
     <input name="reminderTitle" [(ngModel)]="reminderTitle" maxlength="200" placeholder="What should we remind you about?" required aria-label="Reminder title">
     <input name="reminderAt" [(ngModel)]="reminderAt" type="datetime-local" required aria-label="Reminder date and time">
-    <button type="submit" [disabled]="busy || !reminderTitle.trim() || !reminderAt">Add reminder</button>
+    <button type="submit" [disabled]="reminderSaving || !reminderTitle.trim() || !reminderAt"><span *ngIf="!reminderSaving">Add reminder</span><span *ngIf="reminderSaving">Saving reminder…</span></button>
   </form>
   <div class="feature-actions"><button type="button" class="soft-button" (click)="enableNotifications()">Enable device notifications</button><span>Allow notifications when your browser asks.</span></div>
   <div class="reminder-list">
@@ -49,7 +49,7 @@
           <button type="button" class="attachment-delete" (click)="removeSelectedFile(selectedFiles.indexOf(file))">Remove</button>
         </div>
       </div>
-      <div class="editor-actions"><button type="button" class="soft-button" (click)="newNote()">Clear</button><button type="button" class="save-button" (click)="saveNote()" [disabled]="busy">{{ busy ? 'Saving…' : 'Save note' }}</button></div>
+      <div class="editor-actions"><button type="button" class="soft-button" (click)="newNote()">Clear</button><button type="button" class="save-button" (click)="saveNote()" [disabled]="noteSaving">{{ noteSaving ? 'Saving note…' : 'Save note' }}</button></div>
       <div *ngIf="selectedNoteId !== null" class="saved-attachments">
         <strong>Attachments</strong>
         <div *ngFor="let note of notes" [hidden]="note.id !== selectedNoteId" class="saved-attachment-list">
