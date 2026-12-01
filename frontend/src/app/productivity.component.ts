@@ -221,6 +221,14 @@ export class ProductivityComponent implements OnInit, OnDestroy {
     }
   }
 
+  removeSelectedFile(index: number): void {
+    this.selectedFiles = this.selectedFiles.filter((_, itemIndex) => itemIndex !== index);
+    if (this.selectedFiles.length === 0 && this.recordingPreviewUrl) {
+      URL.revokeObjectURL(this.recordingPreviewUrl);
+      this.recordingPreviewUrl = "";
+    }
+  }
+
   onPaste(event: ClipboardEvent): void {
     const images = Array.from(event.clipboardData?.items ?? [])
       .filter((item) => item.type.startsWith("image/"))
