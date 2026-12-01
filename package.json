@@ -13,8 +13,7 @@
     "start:cli": "node index.js",
     "dev": "node --watch server.js",
     "db:migrate:rag": "node scripts/migrate-rag.js",
-    "keys:vapid": "node scripts/generate-vapid-keys.js",
-    "prestart": "node scripts/migrate-notebook.js"
+    "keys:vapid": "node scripts/generate-vapid-keys.js"
   },
   "keywords": [],
   "author": "",
