@@ -71,8 +71,18 @@ export function createGeminiFetch({ pool, userId, fetchImpl = globalThis.fetch, 
       client.release();
     }
 
-    const response = await fetchImpl(url, options);
+    let response;
+    try {
+      response = await fetchImpl(url, options);
+    } catch (error) {
+      throw Object.assign(new Error("The AI service could not be reached. Your workspace data is safe; please try again later."), { statusCode: 503, cause: error });
+    }
     const payload = await response.clone().json().catch(() => null);
+    if (response.status === 429) {
+      return new Response(JSON.stringify({ error: { message: "Gemini is temporarily rate-limited. TaskMind has stopped automatic retries; your tasks, expenses, notes and reminders remain available." } }), {
+        status: 429, headers: { "content-type": "application/json", "retry-after": response.headers.get("retry-after") ?? "3600" },
+      });
+    }
     if (response.ok && payload && !hasToolCalls(payload)) {
       await pool.query(
         `INSERT INTO ai_response_cache (cache_key, user_id, response_json, expires_at)
