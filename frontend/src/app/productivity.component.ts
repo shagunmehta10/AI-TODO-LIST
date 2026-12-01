@@ -166,7 +166,13 @@ export class ProductivityComponent implements OnInit {
       input.value = "";
       return;
     }
-    this.selectedFiles = [...this.selectedFiles, ...files].slice(0, 5);
+    const combined = [...this.selectedFiles, ...files].slice(0, 5);
+    if (combined.reduce((total, file) => total + file.size, 0) > 25 * 1024 * 1024) {
+      this.error = "Attachments must total 25 MB or less.";
+      input.value = "";
+      return;
+    }
+    this.selectedFiles = combined;
     input.value = "";
   }
 
@@ -191,7 +197,8 @@ export class ProductivityComponent implements OnInit {
       } else {
         const result = await this.http.patch<{ note: Note }>("/api/notes/" + this.selectedNoteId, {
           title: this.noteTitle.trim() || "Untitled note",
-          content: this.noteContent
+          content: this.noteContent,
+          attachments
         }).toPromise();
         this.message = "Note updated.";
       }
