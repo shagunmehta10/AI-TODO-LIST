@@ -2,7 +2,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://taskmind-ai-api.onrender.com/api/:path*"
+      "destination": "https://taskmind-ai-api-preview.onrender.com/api/:path*"
     }
   ]
 }
