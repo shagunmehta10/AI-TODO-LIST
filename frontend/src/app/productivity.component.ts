@@ -2,6 +2,7 @@ import { CommonModule } from "@angular/common";
 import { HttpClient, HttpParams } from "@angular/common/http";
 import { Component, OnInit, inject } from "@angular/core";
 import { FormsModule } from "@angular/forms";
+import { ClerkAuthService } from "./clerk-auth.service";
 
 interface Reminder {
   id: number; title: string; dueAt: string; timezone: string;
@@ -26,6 +27,8 @@ interface BeforeInstallPromptEvent extends Event {
 })
 export class ProductivityComponent implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly clerkAuth = inject(ClerkAuthService);
+  private dataLoaded = false;
   reminders: Reminder[] = [];
   notes: Note[] = [];
   reminderTitle = "";
@@ -42,8 +45,19 @@ export class ProductivityComponent implements OnInit {
   installPrompt: BeforeInstallPromptEvent | null = null;
 
   ngOnInit(): void {
-    this.loadReminders();
-    this.loadNotes();
+    // Wait for Clerk initialization before making protected API requests.
+    // The interceptor can only attach a session token after Clerk is ready.
+    this.clerkAuth.signedIn$.subscribe((signedIn) => {
+      if (signedIn === true && !this.dataLoaded) {
+        this.dataLoaded = true;
+        this.loadReminders();
+        this.loadNotes();
+      } else if (signedIn === false) {
+        this.dataLoaded = false;
+        this.reminders = [];
+        this.notes = [];
+      }
+    });
     window.addEventListener("beforeinstallprompt", (event: Event) => {
       event.preventDefault();
       this.installPrompt = event as BeforeInstallPromptEvent;
