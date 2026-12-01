@@ -260,7 +260,8 @@ export function createApiServer({
         if (!productivityRepository) throw Object.assign(new Error("Notebook is not configured."), { statusCode: 503 });
         const file = await productivityRepository.getAttachment(user.userId, attachmentMatch[1], attachmentMatch[2]);
         if (!file) { sendJson(response, 404, { error: "Attachment not found." }, corsHeaders); return; }
-        response.writeHead(200, { "content-type": file.mimeType, "content-disposition": "attachment; filename*=UTF-8''" + encodeURIComponent(file.fileName), "x-content-type-options": "nosniff", ...corsHeaders });
+        const disposition = file.mimeType === "application/pdf" ? "inline" : "attachment";
+        response.writeHead(200, { "content-type": file.mimeType, "content-disposition": disposition + "; filename*=UTF-8''" + encodeURIComponent(file.fileName), "x-content-type-options": "nosniff", ...corsHeaders });
         response.end(file.data); return;
       }
       const noteMatch = path.match(/^\/api\/notes\/(\d+)$/);
