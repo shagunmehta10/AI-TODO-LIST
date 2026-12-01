@@ -45,6 +45,7 @@ export class ProductivityComponent implements OnInit, OnDestroy {
   notebookScreen: "library" | "editor" = "library";
   tableRows = 3;
   tableColumns = 3;
+  tableData: string[][] = Array.from({ length: 3 }, () => Array.from({ length: 3 }, () => ""));
   selectedFiles: File[] = [];
   reminderSaving = false;
   noteSaving = false;
@@ -251,15 +252,23 @@ export class ProductivityComponent implements OnInit, OnDestroy {
     this.message = "";
   }
 
-  insertTable(): void {
+  resizeTable(): void {
     const rows = Math.max(1, Math.min(20, Number(this.tableRows) || 1));
     const columns = Math.max(1, Math.min(10, Number(this.tableColumns) || 1));
-    const header = "| " + Array.from({ length: columns }, (_, i) => "Column " + (i + 1)).join(" | ") + " |";
-    const divider = "| " + Array.from({ length: columns }, () => "---").join(" | ") + " |";
-    const body = Array.from({ length: rows }, () => "| " + Array.from({ length: columns }, () => " ").join(" | ") + " |");
+    this.tableRows = rows;
+    this.tableColumns = columns;
+    this.tableData = Array.from({ length: rows }, (_, row) =>
+      Array.from({ length: columns }, (_, column) => this.tableData[row]?.[column] ?? ""));
+  }
+
+  insertTable(): void {
+    this.resizeTable();
+    const header = "| " + this.tableData[0].map((value, i) => (value.trim() || "Column " + (i + 1)).replace(/\|/g, "\\|")).join(" | ") + " |";
+    const divider = "| " + Array.from({ length: this.tableColumns }, () => "---").join(" | ") + " |";
+    const body = this.tableData.slice(1).map((row) => "| " + row.map((value) => value.replace(/\|/g, "\\|")).join(" | ") + " |");
     const table = [header, divider, ...body].join("\n");
     this.noteContent = (this.noteContent.trimEnd() ? this.noteContent.trimEnd() + "\n\n" : "") + table + "\n";
-    this.message = "Table inserted. Replace the column names and fill in the cells in the note editor.";
+    this.message = "Your table has been inserted into the note.";
   }
 
   onFilesSelected(event: Event): void {
