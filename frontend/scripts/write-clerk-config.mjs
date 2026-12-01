@@ -8,7 +8,7 @@ const outputPath = resolve("src/app/clerk-config.ts");
 await mkdir(dirname(outputPath), { recursive: true });
 await writeFile(
   outputPath,
-  `// Generated at build time. The publishable key is safe to expose in the browser.\nexport const CLERK_PUBLISHABLE_KEY: string = ${JSON.stringify(publishableKey)};\n`,
+  `// Generated at build time. These values are public client configuration.\nexport const CLERK_PUBLISHABLE_KEY: string = ${JSON.stringify(publishableKey)};\nexport const TASKMIND_API_URL: string = ${JSON.stringify(apiBaseUrl)};\n`,
   "utf8"
 );
 
