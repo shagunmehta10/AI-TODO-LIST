@@ -2,7 +2,12 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
 const publishableKey = process.env.CLERK_PUBLISHABLE_KEY || "";
-const apiBaseUrl = (process.env.TASKMIND_API_URL || "").replace(/\/$/, "");
+const deploymentApiUrl = process.env.VERCEL_ENV === "production"
+  ? "https://taskmind-ai-api.onrender.com"
+  : process.env.VERCEL_ENV === "preview"
+    ? "https://taskmind-ai-api-preview.onrender.com"
+    : "";
+const apiBaseUrl = (process.env.TASKMIND_API_URL || deploymentApiUrl).replace(/\/$/, "");
 const outputPath = resolve("src/app/clerk-config.ts");
 
 await mkdir(dirname(outputPath), { recursive: true });
