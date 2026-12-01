@@ -71,7 +71,10 @@ export class ProductivityComponent implements OnInit, OnDestroy {
       }
       if (this.selectedAssetCategory === "all" || this.selectedAssetCategory === "links") {
         const urls = note.content.match(/https?:\/\/[^\s<]+/g) ?? [];
-        for (const url of urls) assets.push({ note, url: url.replace(/[),.!?;]+$/, "") });
+        for (const url of urls) {
+          const cleanUrl = url.replace(/[),.!?;]+$/, "");
+          if (cleanUrl) assets.push({ note, url: cleanUrl });
+        }
       }
     }
     return assets;
