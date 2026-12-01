@@ -21,7 +21,7 @@ export function toVectorLiteral(values) {
   return `[${values.join(",")}]`;
 }
 
-async export function createEmbeddings(texts, provider, dependencies, taskType = "RETRIEVAL_DOCUMENT") {
+export async function createEmbeddings(texts, provider, dependencies, taskType = "RETRIEVAL_DOCUMENT") {
   if (provider === "gemini") {
     const apiKey = dependencies.geminiApiKey ?? process.env.GEMINI_API_KEY;
     if (!apiKey) {
