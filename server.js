@@ -14,7 +14,7 @@ const retrieveRelevantTasks = createTaskRagRetriever({ pool });
 const retrieveRelevantNotes = createNoteRagRetriever({ pool });
 const productivityRepository = createProductivityRepository(pool);
 const expensesRepository = createExpenseRepository(pool);
-const server = createApiServer({ repository: taskRepository, allowedOrigin, retrieveRelevantTasks, retrieveRelevantNotes, productivityRepository, expensesRepository, pushSender: sendWebPush });
+const server = createApiServer({ repository: taskRepository, allowedOrigin, retrieveRelevantTasks, retrieveRelevantNotes, productivityRepository, expensesRepository, pushSender: sendWebPush, pool });
 
 server.listen(port, "0.0.0.0", () => console.log(`TaskMind API listening on port ${port}`));
 
