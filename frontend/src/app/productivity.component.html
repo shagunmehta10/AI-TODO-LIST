@@ -25,6 +25,32 @@
     <div><p class="eyebrow">KEEP YOUR THOUGHTS</p><h2>Notebook</h2><p class="feature-description">Save notes, paste links and websites, and attach screenshots, images, PDFs or text files.</p></div>
     <button type="button" class="soft-button" (click)="newNote()">+ New note</button>
   </div>
+  <section class="asset-library" aria-label="Saved files library">
+    <div class="asset-library-heading"><div><p class="eyebrow">YOUR FILE LIBRARY</p><h3>Saved files & links</h3><p class="feature-description">Everything attached to your notes, organized by type.</p></div><span class="asset-total">{{ notebookAssets.length }} items</span></div>
+    <nav class="asset-tabs" aria-label="Filter saved files">
+      <button type="button" [class.active]="selectedAssetCategory === 'all'" (click)="selectAssetCategory('all')">All</button>
+      <button type="button" [class.active]="selectedAssetCategory === 'pdf'" (click)="selectAssetCategory('pdf')">PDFs</button>
+      <button type="button" [class.active]="selectedAssetCategory === 'images'" (click)="selectAssetCategory('images')">Images</button>
+      <button type="button" [class.active]="selectedAssetCategory === 'screenshots'" (click)="selectAssetCategory('screenshots')">Screenshots</button>
+      <button type="button" [class.active]="selectedAssetCategory === 'audio'" (click)="selectAssetCategory('audio')">Audio</button>
+      <button type="button" [class.active]="selectedAssetCategory === 'links'" (click)="selectAssetCategory('links')">Links</button>
+    </nav>
+    <div class="asset-grid" *ngIf="notebookAssets.length; else emptyAssetLibrary">
+      <article class="asset-card" *ngFor="let asset of notebookAssets">
+        <ng-container *ngIf="asset.attachment as file">
+          <img *ngIf="isImage(file) && attachmentUrl(file)" [src]="attachmentUrl(file)" [alt]="file.fileName" class="asset-thumbnail">
+          <div *ngIf="!isImage(file)" class="asset-file-icon">{{ file.mimeType === 'application/pdf' ? 'PDF' : isAudio(file) ? '♪' : 'TXT' }}</div>
+          <div class="asset-card-copy"><strong>{{ file.fileName }}</strong><span>In: {{ asset.note.title }}</span><small>{{ file.sizeBytes / 1024 | number:'1.0-0' }} KB</small></div>
+          <div class="asset-card-actions"><button type="button" (click)="openAttachment(asset.note, file)">{{ file.mimeType === 'application/pdf' ? 'Open PDF' : isImage(file) ? 'Open image' : isAudio(file) ? 'Play / download' : 'Download' }}</button><button type="button" class="attachment-delete" (click)="deleteAttachment(asset.note, file)">Delete</button></div>
+        </ng-container>
+        <ng-container *ngIf="asset.url as url">
+          <div class="asset-file-icon">↗</div><div class="asset-card-copy"><strong>Saved link</strong><span>In: {{ asset.note.title }}</span><small class="asset-url">{{ url }}</small></div>
+          <div class="asset-card-actions"><a [href]="url" target="_blank" rel="noopener noreferrer">Open link</a></div>
+        </ng-container>
+      </article>
+    </div>
+    <ng-template #emptyAssetLibrary><div class="asset-empty"><span>▧</span><strong>No items in this section yet</strong><p>Attach a file or add a website link to a note. Saved items will appear here.</p></div></ng-template>
+  </section>
   <div class="notebook-layout">
     <aside class="notes-list">
       <form class="note-search" (ngSubmit)="searchNotes()"><input name="noteQuery" [(ngModel)]="noteQuery" placeholder="Search notes..." aria-label="Search notes"><button type="submit">Search</button></form>
