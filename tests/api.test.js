@@ -6,31 +6,34 @@ function createRepository() {
   let nextId = 1;
   const tasks = [];
   return {
-    async list() { return [...tasks]; },
-    async create(todo) {
-      const task = { id: nextId++, todo, completed: false };
+    async list(userId) { return tasks.filter((task) => task.userId === (userId ?? null)).map(({ userId: _userId, ...task }) => task); },
+    async create(todo, userId) {
+      const task = { id: nextId++, todo, completed: false, userId: userId ?? null };
       tasks.push(task);
-      return task;
+      const { userId: _userId, ...publicTask } = task;
+      return publicTask;
     },
-    async updateCompletion(id, completed) {
-      const task = tasks.find((item) => item.id === id);
+    async updateCompletion(id, completed, userId) {
+      const task = tasks.find((item) => item.id === id && item.userId === (userId ?? null));
       if (!task) return { message: "No task found with that ID." };
       task.completed = completed;
-      return { ...task };
+      const { userId: _userId, ...publicTask } = task;
+      return publicTask;
     },
-    async deleteById(id) {
-      const index = tasks.findIndex((task) => task.id === id);
+    async deleteById(id, userId) {
+      const index = tasks.findIndex((task) => task.id === id && task.userId === (userId ?? null));
       if (index < 0) return { message: "No task found with that ID." };
-      return tasks.splice(index, 1)[0];
+      const { userId: _userId, ...publicTask } = tasks.splice(index, 1)[0];
+      return publicTask;
     },
-    async search(query) {
-      return tasks.filter((task) => task.todo.toLowerCase().includes(query.toLowerCase()));
+    async search(query, userId) {
+      return tasks.filter((task) => task.userId === (userId ?? null) && task.todo.toLowerCase().includes(query.toLowerCase())).map(({ userId: _userId, ...task }) => task);
     },
   };
 }
 
 async function withServer(callback, options = {}) {
-  const server = createApiServer({ repository: createRepository(), ...options });
+  const server = createApiServer({ repository: createRepository(), requireAuthentication: false, ...options });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
   const baseUrl = `http://127.0.0.1:${address.port}`;
@@ -40,6 +43,72 @@ async function withServer(callback, options = {}) {
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 }
+
+
+test("protected API routes require authentication by default", async () => {
+  const server = createApiServer({
+    repository: createRepository(),
+    authenticate: async () => { throw Object.assign(new Error("Sign in to continue."), { statusCode: 401 }); },
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const health = await fetch(`${baseUrl}/api/health`);
+    assert.equal(health.status, 200);
+    const protectedResponse = await fetch(`${baseUrl}/api/tasks`);
+    assert.equal(protectedResponse.status, 401);
+    assert.deepEqual(await protectedResponse.json(), { error: "Sign in to continue." });
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+
+test("authenticated users cannot read, update, or delete each other's tasks", async () => {
+  const repository = createRepository();
+  const server = createApiServer({
+    repository,
+    authenticate: async (request) => {
+      const userId = request.headers["x-test-user"];
+      if (!userId) throw Object.assign(new Error("Sign in to continue."), { statusCode: 401 });
+      return { userId };
+    },
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const headersFor = (userId) => ({ "content-type": "application/json", "x-test-user": userId });
+  try {
+    const aliceCreate = await fetch(`${baseUrl}/api/tasks`, {
+      method: "POST", headers: headersFor("alice"), body: JSON.stringify({ todo: "Alice private task" }),
+    });
+    const aliceTask = (await aliceCreate.json()).task;
+    const bobCreate = await fetch(`${baseUrl}/api/tasks`, {
+      method: "POST", headers: headersFor("bob"), body: JSON.stringify({ todo: "Bob private task" }),
+    });
+    const bobTask = (await bobCreate.json()).task;
+
+    const aliceList = await fetch(`${baseUrl}/api/tasks`, { headers: headersFor("alice") });
+    assert.deepEqual((await aliceList.json()).tasks.map((task) => task.todo), ["Alice private task"]);
+    const bobList = await fetch(`${baseUrl}/api/tasks`, { headers: headersFor("bob") });
+    assert.deepEqual((await bobList.json()).tasks.map((task) => task.todo), ["Bob private task"]);
+
+    const crossUpdate = await fetch(`${baseUrl}/api/tasks/${aliceTask.id}`, {
+      method: "PATCH", headers: headersFor("bob"), body: JSON.stringify({ completed: true }),
+    });
+    assert.equal(crossUpdate.status, 404);
+    const crossDelete = await fetch(`${baseUrl}/api/tasks/${aliceTask.id}`, {
+      method: "DELETE", headers: headersFor("bob"),
+    });
+    assert.equal(crossDelete.status, 404);
+
+    const aliceAfter = await fetch(`${baseUrl}/api/tasks`, { headers: headersFor("alice") });
+    assert.deepEqual((await aliceAfter.json()).tasks, [aliceTask]);
+    const bobAfter = await fetch(`${baseUrl}/api/tasks`, { headers: headersFor("bob") });
+    assert.deepEqual((await bobAfter.json()).tasks, [bobTask]);
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
 
 test("health endpoint reports API status", async () => {
   await withServer(async (baseUrl) => {
@@ -169,6 +238,7 @@ test("AI planner returns a proposed plan without saving tasks", async () => {
   };
   const server = createApiServer({
     repository: createRepository(),
+    requireAuthentication: false,
     planGenerator: async (input) => {
       assert.deepEqual(input, { goal: "Prepare for an interview", durationDays: 3, provider: "gemini" });
       return proposed;
@@ -258,4 +328,116 @@ test("AI planning endpoint forwards semantic retrieval to the LangGraph dependen
       return { summary: "RAG plan", tasks: [] };
     },
   });
+});
+
+
+test("reminder dispatch requires the configured cron secret", async () => {
+  const productivityRepository = {
+    async retryStaleReminders() { throw new Error("must not run"); },
+    async claimDueReminders() { throw new Error("must not run"); },
+  };
+  await withServer(async (baseUrl) => {
+    const response = await fetch(baseUrl + "/api/internal/reminders/dispatch", { method: "POST" });
+    assert.equal(response.status, 401);
+    assert.deepEqual(await response.json(), { error: "Unauthorized." });
+  }, { productivityRepository, pushSender: async () => ({}), cronSecret: "test-secret" });
+});
+
+test("reminder dispatch marks a reminder sent only after successful push delivery", async () => {
+  const finished = [];
+  const productivityRepository = {
+    async retryStaleReminders() {},
+    async claimDueReminders() { return [{ id: 7, userId: "user-1", title: "Review tasks" }]; },
+    async listPushSubscriptions() { return [
+      { endpoint: "https://push.example/subscription-1" },
+      { endpoint: "https://push.example/subscription-2" },
+    ]; },
+    async deletePushSubscription() {},
+    async finishReminder(id, status) { finished.push({ id, status }); },
+  };
+  await withServer(async (baseUrl) => {
+    const response = await fetch(baseUrl + "/api/internal/reminders/dispatch", {
+      method: "POST",
+      headers: { "x-reminder-cron-secret": "test-secret" },
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { processed: 1, sent: 0, failed: 1 });
+    assert.deepEqual(finished, [{ id: 7, status: "failed" }]);
+  }, {
+    productivityRepository,
+    pushSender: async () => { throw new Error("push provider unavailable"); },
+    cronSecret: "test-secret",
+  });
+});
+
+test("notebook attachment validation rejects unsupported types", async () => {
+  const productivityRepository = {
+    async createNote() { throw new Error("must not create invalid attachment"); },
+  };
+  await withServer(async (baseUrl) => {
+    const response = await fetch(baseUrl + "/api/notes", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        title: "Test note",
+        content: "Attachment validation",
+        attachments: [{ fileName: "payload.exe", mimeType: "application/x-msdownload", dataBase64: "YQ==" }],
+      }),
+    });
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /Invalid attachment/);
+  }, { productivityRepository });
+});
+
+
+test("expense API validates input and isolates records by authenticated user", async () => {
+  const records = [];
+  let nextId = 1;
+  const expensesRepository = {
+    async list(userId, query = "") {
+      return records.filter((item) => item.userId === userId && item.name.toLowerCase().includes(query.toLowerCase()))
+        .map(({ userId: _userId, ...item }) => item);
+    },
+    async create(userId, item) {
+      const created = { id: nextId++, ...item, userId };
+      records.push(created);
+      const { userId: _userId, ...safe } = created;
+      return safe;
+    },
+    async update(userId, id, patch) {
+      const item = records.find((x) => x.id === id && x.userId === userId);
+      if (!item) return null;
+      Object.assign(item, patch);
+      const { userId: _userId, ...safe } = item;
+      return safe;
+    },
+    async remove(userId, id) {
+      const index = records.findIndex((x) => x.id === id && x.userId === userId);
+      if (index < 0) return false;
+      records.splice(index, 1);
+      return true;
+    },
+  };
+  await withServer(async (baseUrl) => {
+    const headers = (userId) => ({ "content-type": "application/json", "x-test-user": userId });
+    const payload = { name: "Groceries", amount: "125.50", category: "Food", expenseDate: "2026-12-01", notes: "Weekly shopping" };
+    const createdResponse = await fetch(baseUrl + "/api/expenses", { method: "POST", headers: headers("alice"), body: JSON.stringify(payload) });
+    assert.equal(createdResponse.status, 201);
+    const created = (await createdResponse.json()).expense;
+    assert.equal(created.name, "Groceries");
+    assert.equal(created.amount, "125.50");
+    const invalid = await fetch(baseUrl + "/api/expenses", { method: "POST", headers: headers("alice"), body: JSON.stringify({ ...payload, amount: "-10" }) });
+    assert.equal(invalid.status, 400);
+    const hidden = await fetch(baseUrl + "/api/expenses", { headers: headers("bob") });
+    assert.deepEqual((await hidden.json()).expenses, []);
+    const crossUpdate = await fetch(baseUrl + "/api/expenses/" + created.id, { method: "PATCH", headers: headers("bob"), body: JSON.stringify({ name: "Changed" }) });
+    assert.equal(crossUpdate.status, 404);
+    const update = await fetch(baseUrl + "/api/expenses/" + created.id, { method: "PATCH", headers: headers("alice"), body: JSON.stringify({ notes: "Updated" }) });
+    assert.equal(update.status, 200);
+    assert.equal((await update.json()).expense.notes, "Updated");
+    const crossDelete = await fetch(baseUrl + "/api/expenses/" + created.id, { method: "DELETE", headers: headers("bob") });
+    assert.equal(crossDelete.status, 404);
+    const deleted = await fetch(baseUrl + "/api/expenses/" + created.id, { method: "DELETE", headers: headers("alice") });
+    assert.equal(deleted.status, 200);
+  }, { expensesRepository, requireAuthentication: true, authenticate: async (request) => ({ userId: request.headers["x-test-user"] }) });
 });

@@ -12,7 +12,10 @@
     "test:gemini": "node scripts/gemini-smoke.js",
     "start:cli": "node index.js",
     "dev": "node --watch server.js",
-    "db:migrate:rag": "node scripts/migrate-rag.js"
+    "db:migrate:rag": "node scripts/migrate-rag.js",
+    "db:claim-legacy": "node scripts/claim-legacy-tasks.js",
+    "db:check-release": "node scripts/check-release-db.js",
+    "keys:vapid": "node scripts/generate-vapid-keys.js"
   },
   "keywords": [],
   "author": "",
@@ -25,13 +28,14 @@
     "tsx": "^4.22.4"
   },
   "dependencies": {
+    "@clerk/backend": "^3.34.0",
     "@google/generative-ai": "^0.24.1",
+    "@langchain/core": "^1.5.1",
+    "@langchain/langgraph": "^1.7.5",
     "dotenv": "^17.4.2",
     "drizzle-orm": "^0.45.2",
     "openai": "^6.42.0",
     "pg": "^8.21.0",
-    "readline-sync": "^1.4.10",
-    "@langchain/langgraph": "^1.7.5",
-    "@langchain/core": "^1.5.1"
+    "readline-sync": "^1.4.10"
   }
 }

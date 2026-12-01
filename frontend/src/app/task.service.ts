@@ -2,6 +2,7 @@ import { Injectable, inject } from "@angular/core";
 import { HttpClient, HttpParams } from "@angular/common/http";
 import { Observable, map } from "rxjs";
 import { Task } from "./task.model";
+import { TASKMIND_API_URL } from "./clerk-config";
 
 interface TaskListResponse { tasks: Task[]; }
 interface TaskResponse { task: Task; }
@@ -24,7 +25,7 @@ interface ApprovedTasksResponse { tasks: Task[]; count: number; }
 @Injectable({ providedIn: "root" })
 export class TaskService {
   private readonly http = inject(HttpClient);
-  private readonly apiUrl = "/api/tasks";
+  private readonly apiUrl = `${TASKMIND_API_URL}/api/tasks`;
 
   list(): Observable<Task[]> {
     return this.http.get<TaskListResponse>(this.apiUrl).pipe(map((response) => response.tasks));
@@ -45,11 +46,11 @@ export class TaskService {
     return this.http.delete<TaskResponse>(`${this.apiUrl}/${id}`).pipe(map((response) => response.task));
   }
   generatePlan(goal: string, durationDays: number, provider: "gemini" | "openai"): Observable<GeneratedPlan> {
-    return this.http.post<PlanResponse>("/api/ai/plan", { goal, durationDays, provider })
+    return this.http.post<PlanResponse>(`${TASKMIND_API_URL}/api/ai/plan`, { goal, durationDays, provider })
       .pipe(map((response) => response.plan));
   }
   approvePlan(tasks: PlannedTask[]): Observable<ApprovedTasksResponse> {
-    return this.http.post<ApprovedTasksResponse>("/api/ai/plan/approve", {
+    return this.http.post<ApprovedTasksResponse>(`${TASKMIND_API_URL}/api/ai/plan/approve`, {
       tasks: tasks.map(({ title, day, priority, estimatedMinutes }) => ({ title, day, priority, estimatedMinutes }))
     });
   }
