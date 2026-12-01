@@ -10,18 +10,21 @@ function createRepository() {
     async create(todo, userId) {
       const task = { id: nextId++, todo, completed: false, userId: userId ?? null };
       tasks.push(task);
-      return task;
+      const { userId: _userId, ...publicTask } = task;
+      return publicTask;
     },
     async updateCompletion(id, completed, userId) {
       const task = tasks.find((item) => item.id === id && item.userId === (userId ?? null));
       if (!task) return { message: "No task found with that ID." };
       task.completed = completed;
-      return { ...task };
+      const { userId: _userId, ...publicTask } = task;
+      return publicTask;
     },
     async deleteById(id, userId) {
       const index = tasks.findIndex((task) => task.id === id && task.userId === (userId ?? null));
       if (index < 0) return { message: "No task found with that ID." };
-      return tasks.splice(index, 1)[0];
+      const { userId: _userId, ...publicTask } = tasks.splice(index, 1)[0];
+      return publicTask;
     },
     async search(query, userId) {
       return tasks.filter((task) => task.userId === (userId ?? null) && task.todo.toLowerCase().includes(query.toLowerCase())).map(({ userId: _userId, ...task }) => task);
