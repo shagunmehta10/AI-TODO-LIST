@@ -1,4 +1,4 @@
-<section class="productivity-panel" id="reminders">
+<section *ngIf="view === 'all' || view === 'reminders'" class="productivity-panel" id="reminders">
   <div class="feature-heading">
     <div><p class="eyebrow">STAY ON TRACK</p><h2>Reminders</h2><p class="feature-description">Schedule a nudge for later. Push notifications can arrive while TaskMind is closed, when your browser and device support them.</p></div>
     <button *ngIf="installPrompt" type="button" class="soft-button" (click)="installApp()">Install app</button>
@@ -20,7 +20,7 @@
   </div>
 </section>
 
-<section class="productivity-panel notebook-panel" id="notebook">
+<section *ngIf="view === 'all' || view === 'notebook'" class="productivity-panel notebook-panel" id="notebook">
   <div class="feature-heading">
     <div><p class="eyebrow">KEEP YOUR THOUGHTS</p><h2>Notebook</h2><p class="feature-description">Save notes, paste links and websites, and attach screenshots, images, PDFs or text files.</p></div>
     <button type="button" class="soft-button" (click)="newNote()">+ New note</button>
