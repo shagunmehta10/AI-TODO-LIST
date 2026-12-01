@@ -36,6 +36,27 @@
 
       <ng-container *ngIf="activePage === 'assistant'">
         <div class="feature-page-heading"><p class="eyebrow">PLAN WITH CLARITY</p><h1>AI planning assistant</h1><p>Turn a goal into a practical plan you can act on.</p></div>
+      <section class="assistant-panel workspace-chat" aria-label="TaskMind workspace assistant">
+        <div class="assistant-heading"><div><p class="eyebrow">YOUR WORKSPACE, IN ONE CHAT</p><h2><span class="assistant-spark">✳</span> TaskMind assistant</h2><p class="panel-description">Ask questions or tell me to manage your tasks, expenses, notebook and reminders.</p></div><button class="discard-button" type="button" (click)="clearAssistantChat()" [disabled]="assistantSending">Clear chat</button></div>
+        <div class="chat-examples" *ngIf="assistantMessages.length === 0">
+          <button type="button" (click)="assistantInput = 'Add ₹500 for groceries to my expenses'">Add an expense</button>
+          <button type="button" (click)="assistantInput = 'Create a notebook note titled Project Ideas with content: Build a personal AI assistant'">Create a note</button>
+          <button type="button" (click)="assistantInput = 'Show my pending reminders'">Show reminders</button>
+          <button type="button" (click)="assistantInput = 'Show my current tasks'">List my tasks</button>
+        </div>
+        <div class="chat-transcript" aria-live="polite">
+          <article *ngFor="let item of assistantMessages" class="chat-message" [class.chat-user]="item.role === 'user'" [class.chat-assistant]="item.role === 'model'">
+            <span class="chat-role">{{ item.role === 'user' ? 'You' : 'TaskMind' }}</span><p>{{ item.text }}</p>
+          </article>
+          <div *ngIf="assistantSending" class="chat-thinking"><span class="loader"></span> Checking your workspace...</div>
+        </div>
+        <div *ngIf="assistantChatError" class="notice error-notice" role="alert">{{ assistantChatError }}</div>
+        <form class="chat-composer" (ngSubmit)="sendAssistantMessage()">
+          <textarea name="assistantInput" [(ngModel)]="assistantInput" rows="2" maxlength="4000" placeholder="Tell TaskMind what you need... e.g. Add ₹500 for groceries" aria-label="Message TaskMind assistant" required></textarea>
+          <button class="generate-button" type="submit" [disabled]="!assistantInput.trim() || assistantSending">{{ assistantSending ? 'Working...' : 'Send ↗' }}</button>
+        </form>
+        <p class="chat-footnote">Changes are made only within your signed-in account. Deletions require using the relevant workspace screen.</p>
+      </section>
       <section class="assistant-panel" id="assistant">
         <div class="assistant-heading"><div><p class="eyebrow">THINK IT THROUGH</p><h2><span class="assistant-spark">✳</span> AI planning assistant</h2><p class="panel-description">Share a goal. Get a realistic plan. You stay in control of what gets saved.</p></div><span class="provider-note">Gemini · OpenAI</span></div>
         <form class="planner-form" (ngSubmit)="generatePlan()">
