@@ -201,7 +201,7 @@ export function createWorkspaceAssistant(dependencies = {}) {
   const apiKey = dependencies.geminiApiKey ?? process.env.GEMINI_API_KEY;
   const model = dependencies.model ?? process.env.GEMINI_MODEL ?? "gemini-2.5-flash";
 
-  return async function runWorkspaceAssistant({ userId, message, history = [], taskService, expensesRepository, productivityRepository, retrieveRelevantTasks, retrieveRelevantNotes }) {
+  return async function runWorkspaceAssistant({ userId, message, history = [], taskService, expensesRepository, productivityRepository, retrieveRelevantTasks, retrieveRelevantNotes, geminiFetch }) {
     if (!apiKey) {
       const error = new Error("Gemini is not configured. Add GEMINI_API_KEY to the backend environment.");
       error.statusCode = 503;
@@ -218,7 +218,7 @@ export function createWorkspaceAssistant(dependencies = {}) {
     const actions = [];
 
     for (let turn = 0; turn < 5; turn += 1) {
-      const response = await fetchImpl(endpoint, {
+      const response = await (geminiFetch ?? fetchImpl)(endpoint, {
         method: "POST",
         headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
         body: JSON.stringify({
