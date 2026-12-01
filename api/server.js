@@ -69,7 +69,15 @@ function validateApprovalTasks(value) {
   });
 }
 
-export function createApiServer({ repository, service, allowedOrigin = "", planGenerator = generateAgentPlan, retrieveRelevantTasks = async () => [], authenticate = authenticateRequest, requireAuthentication = Boolean(process.env.CLERK_SECRET_KEY), claimLegacyTasks = false } = {}) {
+export function createApiServer({
+  repository,
+  service,
+  allowedOrigin = "",
+  planGenerator = generateAgentPlan,
+  retrieveRelevantTasks = async () => [],
+  authenticate = authenticateRequest,
+  requireAuthentication = Boolean(process.env.CLERK_SECRET_KEY),
+} = {}) {
   const taskService = service ?? createTaskService(repository);
   if (!taskService) throw new Error("A task service or repository is required.");
 
@@ -99,6 +107,23 @@ export function createApiServer({ repository, service, allowedOrigin = "", planG
         sendJson(response, 200, { status: "ok", service: "taskmind-api" }, corsHeaders);
         return;
       }
+
+      // Health remains public. Every other API route gets a verified identity
+      // when Clerk enforcement is enabled; local tests can run without Clerk.
+      let user = { userId: null };
+      if (requireAuthentication) {
+        try {
+          user = await authenticate(request);
+          if (!user?.userId) {
+            sendJson(response, 401, { error: "Sign in to continue." }, corsHeaders);
+            return;
+          }
+        } catch (error) {
+          sendJson(response, error.statusCode ?? 401, { error: error.message || "Sign in to continue." }, corsHeaders);
+          return;
+        }
+      }
+
       if (request.method === "GET" && path === "/api/tasks") {
         sendJson(response, 200, { tasks: await taskService.listTasks(user.userId) }, corsHeaders);
         return;
@@ -115,8 +140,9 @@ export function createApiServer({ repository, service, allowedOrigin = "", planG
       if (request.method === "POST" && path === "/api/ai/plan") {
         const input = validatePlanRequest(await readJsonBody(request));
         const plan = await planGenerator(input, {
-          listExistingTasks: () => taskService.listTasks(),
-          retrieveRelevantTasks,
+          listExistingTasks: () => taskService.listTasks(user.userId),
+          retrieveRelevantTasks: (requestOptions = {}) =>
+            retrieveRelevantTasks({ ...requestOptions, userId: user.userId }),
         });
         sendJson(response, 200, { plan }, corsHeaders);
         return;
