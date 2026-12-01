@@ -4,6 +4,7 @@ import { createTaskService } from "../lib/task-service.js";
 import { ValidationError } from "../lib/task-validation.js";
 import { generateAgentPlan } from "../ai/agent-graph.js";
 import { authenticateRequest } from "./clerk-auth.js";
+import { createWorkspaceAssistant } from "../ai/workspace-assistant.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 const MAX_BODY_BYTES = 36 * 1024 * 1024;
@@ -119,6 +120,7 @@ export function createApiServer({
   service,
   allowedOrigin = "",
   planGenerator = generateAgentPlan,
+  workspaceAssistant = createWorkspaceAssistant(),
   retrieveRelevantTasks = async () => [],
   productivityRepository,
   expensesRepository,
@@ -223,7 +225,7 @@ export function createApiServer({
       }
 
 
-      if (request.method === "GET" && path === "/api/expenses") {
+      if (request.method === "POST" && path === "/api/ai/assistant") {\n        const body = await readJsonBody(request);\n        const history = Array.isArray(body.history) ? body.history.slice(-8) : [];\n        const result = await workspaceAssistant({\n          userId: user.userId,\n          message: body.message,\n          history,\n          taskService,\n          expensesRepository,\n          productivityRepository,\n        });\n        sendJson(response, 200, result, corsHeaders); return;\n      }\n\n      if (request.method === "GET" && path === "/api/expenses") {
         if (!expensesRepository) throw Object.assign(new Error("Expenses are not configured."), { statusCode: 503 });
         const query = (url.searchParams.get("q") ?? "").trim().slice(0, 100);
         sendJson(response, 200, { expenses: await expensesRepository.list(user.userId, query) }, corsHeaders); return;
