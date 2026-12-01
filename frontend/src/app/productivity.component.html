@@ -45,6 +45,7 @@
         <div *ngFor="let file of selectedFiles" class="selected-file">
           <span>{{ file.name }} · {{ file.size / 1024 | number:'1.0-0' }} KB</span>
           <audio *ngIf="file.type.startsWith('audio/')" controls [src]="recordingPreviewUrl"></audio>
+          <button type="button" class="attachment-delete" (click)="removeSelectedFile(selectedFiles.indexOf(file))">Remove</button>
         </div>
       </div>
       <div class="editor-actions"><button type="button" class="soft-button" (click)="newNote()">Clear</button><button type="button" class="save-button" (click)="saveNote()" [disabled]="busy">{{ busy ? 'Saving…' : 'Save note' }}</button></div>
