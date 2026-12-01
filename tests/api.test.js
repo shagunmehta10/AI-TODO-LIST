@@ -30,7 +30,7 @@ function createRepository() {
 }
 
 async function withServer(callback, options = {}) {
-  const server = createApiServer({ repository: createRepository(), ...options });
+  const server = createApiServer({ repository: createRepository(), requireAuthentication: false, ...options });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
   const baseUrl = `http://127.0.0.1:${address.port}`;
@@ -40,6 +40,25 @@ async function withServer(callback, options = {}) {
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 }
+
+
+test("protected API routes require authentication by default", async () => {
+  const server = createApiServer({
+    repository: createRepository(),
+    authenticate: async () => { throw Object.assign(new Error("Sign in to continue."), { statusCode: 401 }); },
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const health = await fetch(`${baseUrl}/api/health`);
+    assert.equal(health.status, 200);
+    const protectedResponse = await fetch(`${baseUrl}/api/tasks`);
+    assert.equal(protectedResponse.status, 401);
+    assert.deepEqual(await protectedResponse.json(), { error: "Sign in to continue." });
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
 
 test("health endpoint reports API status", async () => {
   await withServer(async (baseUrl) => {
@@ -169,6 +188,7 @@ test("AI planner returns a proposed plan without saving tasks", async () => {
   };
   const server = createApiServer({
     repository: createRepository(),
+    requireAuthentication: false,
     planGenerator: async (input) => {
       assert.deepEqual(input, { goal: "Prepare for an interview", durationDays: 3, provider: "gemini" });
       return proposed;
@@ -278,7 +298,10 @@ test("reminder dispatch marks a reminder sent only after successful push deliver
   const productivityRepository = {
     async retryStaleReminders() {},
     async claimDueReminders() { return [{ id: 7, userId: "user-1", title: "Review tasks" }]; },
-    async listPushSubscriptions() { return [{ endpoint: "https://push.example/subscription" }]; },
+    async listPushSubscriptions() { return [
+      { endpoint: "https://push.example/subscription-1" },
+      { endpoint: "https://push.example/subscription-2" },
+    ]; },
     async deletePushSubscription() {},
     async finishReminder(id, status) { finished.push({ id, status }); },
   };
