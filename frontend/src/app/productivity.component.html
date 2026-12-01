@@ -41,7 +41,7 @@
           <label>Rows <input type="number" min="1" max="20" [(ngModel)]="tableRows" (ngModelChange)="resizeTable()" name="tableRows"></label>
           <label>Columns <input type="number" min="1" max="10" [(ngModel)]="tableColumns" (ngModelChange)="resizeTable()" name="tableColumns"></label>
         </div>
-        <div class="table-builder-scroll"><table class="table-builder"><tbody><tr *ngFor="let row of tableData; let rowIndex = index"><td *ngFor="let cell of row; let columnIndex = index"><input [(ngModel)]="tableData[rowIndex][columnIndex]" [ngModelOptions]="{standalone: true}" [placeholder]="rowIndex === 0 ? 'Column ' + (columnIndex + 1) : 'Cell'" [attr.aria-label]="'Row ' + (rowIndex + 1) + ', column ' + (columnIndex + 1)"></td></tr></tbody></table></div>
+        <div class="table-builder-scroll"><table class="table-builder"><tbody><tr *ngFor="let row of tableData; let rowIndex = index"><td *ngFor="let cell of row; let columnIndex = index"><input type="text" [value]="tableData[rowIndex][columnIndex]" (input)="updateTableCell(rowIndex, columnIndex, $any($event.target).value)" [placeholder]="rowIndex === 0 ? 'Column ' + (columnIndex + 1) : 'Cell'" [attr.aria-label]="'Row ' + (rowIndex + 1) + ', column ' + (columnIndex + 1)" autocomplete="off" spellcheck="false"></td></tr></tbody></table></div>
       </section>
       <div class="notebook-tools">
         <label class="attachment-picker">Attach files <input type="file" multiple accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,text/plain,audio/*" (change)="onFilesSelected($event)"></label>
