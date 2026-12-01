@@ -54,7 +54,10 @@
           <div *ngFor="let file of note.attachments" class="saved-attachment">
             <img *ngIf="isImage(file) && attachmentUrl(file)" [src]="attachmentUrl(file)" [alt]="file.fileName" class="attachment-image">
             <audio *ngIf="isAudio(file) && attachmentUrl(file)" controls [src]="attachmentUrl(file)"></audio>
-            <button type="button" class="attachment-link" (click)="openAttachment(note, file)">{{ file.fileName }} · Download</button>
+            <div class="attachment-actions">
+              <button type="button" class="attachment-link" (click)="openAttachment(note, file)">{{ file.fileName }} · Download</button>
+              <button type="button" class="attachment-delete" (click)="deleteAttachment(note, file)" aria-label="Delete {{ file.fileName }}">Delete</button>
+            </div>
           </div>
         </div>
         <button type="button" class="delete-note" (click)="deleteSelectedNote()">Delete this note</button>
