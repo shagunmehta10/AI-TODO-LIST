@@ -38,7 +38,8 @@ export class ProductivityComponent implements OnInit, OnDestroy {
   noteQuery = "";
   selectedNoteId: number | null = null;
   selectedFiles: File[] = [];
-  busy = false;
+  reminderSaving = false;
+  noteSaving = false;
   message = "";
   error = "";
   pushEnabled = false;
@@ -82,13 +83,15 @@ export class ProductivityComponent implements OnInit, OnDestroy {
   }
 
   addReminder(): void {
-    if (!this.reminderTitle.trim() || !this.reminderAt || this.busy) return;
+    if (!this.reminderTitle.trim() || !this.reminderAt || this.reminderSaving) return;
     const dueAt = new Date(this.reminderAt);
     if (!Number.isFinite(dueAt.getTime()) || dueAt <= new Date()) {
       this.error = "Choose a future date and time.";
       return;
     }
-    this.busy = true;
+    this.reminderSaving = true;
+    this.error = "";
+    this.message = "";
     this.http.post<{ reminder: Reminder }>("/api/reminders", {
       title: this.reminderTitle.trim(),
       dueAt: dueAt.toISOString(),
@@ -98,11 +101,11 @@ export class ProductivityComponent implements OnInit, OnDestroy {
         this.reminders = [...this.reminders, reminder].sort((a,b) => Date.parse(a.dueAt) - Date.parse(b.dueAt));
         this.reminderTitle = "";
         this.reminderAt = "";
-        this.busy = false;
-        this.message = "Reminder saved. Enable notifications to receive it when the app is closed.";
+        this.reminderSaving = false;
+        this.message = "Reminder saved successfully.";
         this.error = "";
       },
-      error: (err) => { this.busy = false; this.setError(err, "Could not save reminder."); }
+      error: (err) => { this.reminderSaving = false; this.setError(err, "Could not save reminder."); }
     });
   }
 
@@ -324,8 +327,8 @@ export class ProductivityComponent implements OnInit, OnDestroy {
   }
 
   async saveNote(): Promise<void> {
-    if (this.busy) return;
-    this.busy = true;
+    if (this.noteSaving) return;
+    this.noteSaving = true;
     this.error = "";
     try {
       const attachments = await Promise.all(this.selectedFiles.map(async (file) => ({
@@ -360,7 +363,7 @@ export class ProductivityComponent implements OnInit, OnDestroy {
     } catch (err) {
       this.setError(err, "Could not save note. Your changes may not have been stored.");
     } finally {
-      this.busy = false;
+      this.noteSaving = false;
     }
   }
 
