@@ -1,6 +1,6 @@
 import { CommonModule } from "@angular/common";
 import { HttpClient, HttpParams } from "@angular/common/http";
-import { Component, OnInit, inject } from "@angular/core";
+import { Component, OnDestroy, OnInit, inject } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { ClerkAuthService } from "./clerk-auth.service";
 
@@ -25,7 +25,7 @@ interface BeforeInstallPromptEvent extends Event {
   templateUrl: "./productivity.component.html",
   styleUrl: "./productivity.component.scss"
 })
-export class ProductivityComponent implements OnInit {
+export class ProductivityComponent implements OnInit, OnDestroy {
   private readonly http = inject(HttpClient);
   private readonly clerkAuth = inject(ClerkAuthService);
   private dataLoaded = false;
@@ -43,6 +43,11 @@ export class ProductivityComponent implements OnInit {
   error = "";
   pushEnabled = false;
   installPrompt: BeforeInstallPromptEvent | null = null;
+  recording = false;
+  recordingPreviewUrl = "";
+  private mediaRecorder: MediaRecorder | null = null;
+  private recordingChunks: BlobPart[] = [];
+  private attachmentUrls: Record<number, string> = {};
 
   ngOnInit(): void {
     // Wait for Clerk initialization before making protected API requests.
@@ -144,11 +149,26 @@ export class ProductivityComponent implements OnInit {
     this.installPrompt = null;
   }
 
+  ngOnDestroy(): void {
+    for (const url of Object.values(this.attachmentUrls)) URL.revokeObjectURL(url);
+    if (this.recordingPreviewUrl) URL.revokeObjectURL(this.recordingPreviewUrl);
+    this.mediaRecorder?.stream.getTracks().forEach((track) => track.stop());
+  }
+
   loadNotes(): void {
     let params = new HttpParams();
     if (this.noteQuery.trim()) params = params.set("q", this.noteQuery.trim());
     this.http.get<{ notes: Note[] }>("/api/notes", { params }).subscribe({
-      next: (result) => this.notes = result.notes,
+      next: (result) => {
+        this.notes = result.notes;
+        for (const note of result.notes) {
+          for (const attachment of note.attachments ?? []) {
+            if (attachment.mimeType.startsWith("image/") || attachment.mimeType.startsWith("audio/")) {
+              this.loadAttachmentPreview(note, attachment);
+            }
+          }
+        }
+      },
       error: (err) => this.setError(err, "Could not load notebook.")
     });
   }
@@ -173,21 +193,123 @@ export class ProductivityComponent implements OnInit {
 
   onFilesSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
-    const files = Array.from(input.files ?? []);
-    const allowed = /^(image\/(png|jpeg|gif|webp)|application\/pdf|text\/plain)$/;
-    if (files.some((file) => !allowed.test(file.type) || file.size > 5 * 1024 * 1024)) {
-      this.error = "Choose PNG, JPEG, GIF, WebP, PDF or text files up to 5 MB each.";
-      input.value = "";
+    this.addFiles(Array.from(input.files ?? []));
+    input.value = "";
+  }
+
+  private addFiles(files: File[]): void {
+    const allowed = /^(image\/(png|jpeg|gif|webp)|application\/pdf|text\/plain|audio\/(webm|ogg|mpeg|mp4|wav|x-wav))$/;
+    if (files.some((file) => !allowed.test(file.type.split(";")[0]) || file.size > 5 * 1024 * 1024)) {
+      this.error = "Choose PNG, JPEG, GIF, WebP, PDF, text or audio files up to 5 MB each.";
       return;
     }
-    const combined = [...this.selectedFiles, ...files].slice(0, 5);
+    const combined = [...this.selectedFiles, ...files];
+    if (combined.length > 5) {
+      this.error = "A note can have at most five attachments.";
+      return;
+    }
     if (combined.reduce((total, file) => total + file.size, 0) > 25 * 1024 * 1024) {
       this.error = "Attachments must total 25 MB or less.";
-      input.value = "";
       return;
     }
     this.selectedFiles = combined;
-    input.value = "";
+    this.error = "";
+    const audio = [...files].reverse().find((file) => file.type.startsWith("audio/"));
+    if (audio) {
+      if (this.recordingPreviewUrl) URL.revokeObjectURL(this.recordingPreviewUrl);
+      this.recordingPreviewUrl = URL.createObjectURL(audio);
+    }
+  }
+
+  onPaste(event: ClipboardEvent): void {
+    const images = Array.from(event.clipboardData?.items ?? [])
+      .filter((item) => item.type.startsWith("image/"))
+      .map((item) => item.getAsFile())
+      .filter((file): file is File => file !== null)
+      .map((file, index) => new File([file], "pasted-screenshot-" + Date.now() + "-" + index + ".png", { type: file.type || "image/png" }));
+    if (images.length) {
+      event.preventDefault();
+      this.addFiles(images);
+      this.message = "Screenshot pasted. Save the note to keep it.";
+    }
+  }
+
+  async captureScreenshot(): Promise<void> {
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      this.error = "Screen capture is not supported in this browser.";
+      return;
+    }
+    let stream: MediaStream | null = null;
+    try {
+      stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      const video = document.createElement("video");
+      video.srcObject = stream;
+      await video.play();
+      await new Promise<void>((resolve) => {
+        if (video.videoWidth) resolve();
+        else video.onloadedmetadata = () => resolve();
+      });
+      const canvas = document.createElement("canvas");
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext("2d")?.drawImage(video, 0, 0);
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+      if (!blob) throw new Error("Could not capture the screenshot.");
+      this.addFiles([new File([blob], "screenshot-" + Date.now() + ".png", { type: "image/png" })]);
+      this.message = "Screenshot captured. Save the note to keep it.";
+    } catch (err) {
+      this.setError(err, "Could not capture screenshot.");
+    } finally {
+      stream?.getTracks().forEach((track) => track.stop());
+    }
+  }
+
+  async startAudioRecording(): Promise<void> {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      this.error = "Audio recording is not supported in this browser.";
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const preferred = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"]
+        .find((type) => MediaRecorder.isTypeSupported(type));
+      this.mediaRecorder = preferred ? new MediaRecorder(stream, { mimeType: preferred }) : new MediaRecorder(stream);
+      this.recordingChunks = [];
+      this.mediaRecorder.ondataavailable = (event) => {
+        if (event.data.size) this.recordingChunks.push(event.data);
+      };
+      this.mediaRecorder.onstop = () => {
+        const mimeType = (this.mediaRecorder?.mimeType || "audio/webm").split(";")[0];
+        const extension = mimeType.includes("ogg") ? "ogg" : mimeType.includes("mp4") ? "m4a" : "webm";
+        const blob = new Blob(this.recordingChunks, { type: mimeType });
+        const file = new File([blob], "audio-note-" + Date.now() + "." + extension, { type: mimeType });
+        this.addFiles([file]);
+        stream.getTracks().forEach((track) => track.stop());
+        this.recording = false;
+      };
+      this.mediaRecorder.start();
+      this.recording = true;
+      this.error = "";
+      this.message = "Recording audio…";
+    } catch (err) {
+      this.setError(err, "Microphone access was denied or unavailable.");
+    }
+  }
+
+  stopAudioRecording(): void {
+    if (this.mediaRecorder?.state === "recording") this.mediaRecorder.stop();
+  }
+
+  isAudio(attachment: Attachment): boolean { return attachment.mimeType.startsWith("audio/"); }
+  isImage(attachment: Attachment): boolean { return attachment.mimeType.startsWith("image/"); }
+  attachmentUrl(attachment: Attachment): string { return this.attachmentUrls[attachment.id] ?? ""; }
+
+  private loadAttachmentPreview(note: Note, attachment: Attachment): void {
+    if (this.attachmentUrls[attachment.id]) return;
+    this.http.get("/api/notes/" + note.id + "/attachments/" + attachment.id, { responseType: "blob" }).subscribe({
+      next: (blob) => this.attachmentUrls[attachment.id] = URL.createObjectURL(blob),
+      error: () => this.error = "Could not load an attachment preview. You can try downloading it."
+    });
   }
 
   async saveNote(): Promise<void> {
@@ -250,7 +372,7 @@ export class ProductivityComponent implements OnInit {
         link.href = url;
         link.download = attachment.fileName;
         link.click();
-        URL.revokeObjectURL(url);
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       },
       error: (err) => this.setError(err, "Could not download attachment.")
     });
