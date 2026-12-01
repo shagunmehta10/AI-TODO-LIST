@@ -6,25 +6,25 @@ function createRepository() {
   let nextId = 1;
   const tasks = [];
   return {
-    async list() { return [...tasks]; },
-    async create(todo) {
-      const task = { id: nextId++, todo, completed: false };
+    async list(userId) { return tasks.filter((task) => task.userId === (userId ?? null)).map(({ userId: _userId, ...task }) => task); },
+    async create(todo, userId) {
+      const task = { id: nextId++, todo, completed: false, userId: userId ?? null };
       tasks.push(task);
       return task;
     },
-    async updateCompletion(id, completed) {
-      const task = tasks.find((item) => item.id === id);
+    async updateCompletion(id, completed, userId) {
+      const task = tasks.find((item) => item.id === id && item.userId === (userId ?? null));
       if (!task) return { message: "No task found with that ID." };
       task.completed = completed;
       return { ...task };
     },
-    async deleteById(id) {
-      const index = tasks.findIndex((task) => task.id === id);
+    async deleteById(id, userId) {
+      const index = tasks.findIndex((task) => task.id === id && task.userId === (userId ?? null));
       if (index < 0) return { message: "No task found with that ID." };
       return tasks.splice(index, 1)[0];
     },
-    async search(query) {
-      return tasks.filter((task) => task.todo.toLowerCase().includes(query.toLowerCase()));
+    async search(query, userId) {
+      return tasks.filter((task) => task.userId === (userId ?? null) && task.todo.toLowerCase().includes(query.toLowerCase())).map(({ userId: _userId, ...task }) => task);
     },
   };
 }
@@ -55,6 +55,53 @@ test("protected API routes require authentication by default", async () => {
     const protectedResponse = await fetch(`${baseUrl}/api/tasks`);
     assert.equal(protectedResponse.status, 401);
     assert.deepEqual(await protectedResponse.json(), { error: "Sign in to continue." });
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+
+test("authenticated users cannot read, update, or delete each other's tasks", async () => {
+  const repository = createRepository();
+  const server = createApiServer({
+    repository,
+    authenticate: async (request) => {
+      const userId = request.headers["x-test-user"];
+      if (!userId) throw Object.assign(new Error("Sign in to continue."), { statusCode: 401 });
+      return { userId };
+    },
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const headersFor = (userId) => ({ "content-type": "application/json", "x-test-user": userId });
+  try {
+    const aliceCreate = await fetch(`${baseUrl}/api/tasks`, {
+      method: "POST", headers: headersFor("alice"), body: JSON.stringify({ todo: "Alice private task" }),
+    });
+    const aliceTask = (await aliceCreate.json()).task;
+    const bobCreate = await fetch(`${baseUrl}/api/tasks`, {
+      method: "POST", headers: headersFor("bob"), body: JSON.stringify({ todo: "Bob private task" }),
+    });
+    const bobTask = (await bobCreate.json()).task;
+
+    const aliceList = await fetch(`${baseUrl}/api/tasks`, { headers: headersFor("alice") });
+    assert.deepEqual((await aliceList.json()).tasks.map((task) => task.todo), ["Alice private task"]);
+    const bobList = await fetch(`${baseUrl}/api/tasks`, { headers: headersFor("bob") });
+    assert.deepEqual((await bobList.json()).tasks.map((task) => task.todo), ["Bob private task"]);
+
+    const crossUpdate = await fetch(`${baseUrl}/api/tasks/${aliceTask.id}`, {
+      method: "PATCH", headers: headersFor("bob"), body: JSON.stringify({ completed: true }),
+    });
+    assert.equal(crossUpdate.status, 404);
+    const crossDelete = await fetch(`${baseUrl}/api/tasks/${aliceTask.id}`, {
+      method: "DELETE", headers: headersFor("bob"),
+    });
+    assert.equal(crossDelete.status, 404);
+
+    const aliceAfter = await fetch(`${baseUrl}/api/tasks`, { headers: headersFor("alice") });
+    assert.deepEqual((await aliceAfter.json()).tasks, [aliceTask]);
+    const bobAfter = await fetch(`${baseUrl}/api/tasks`, { headers: headersFor("bob") });
+    assert.deepEqual((await bobAfter.json()).tasks, [bobTask]);
   } finally {
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
