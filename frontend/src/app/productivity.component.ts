@@ -13,7 +13,7 @@ interface Note {
   id: number; title: string; content: string; createdAt: string; updatedAt: string;
   attachments: Attachment[];
 }
-type AssetCategory = "all" | "pdf" | "images" | "audio" | "links";
+type AssetCategory = "all" | "pdf" | "images" | "screenshots" | "audio" | "links";
 interface NotebookAsset { note: Note; attachment?: Attachment; url?: string; }
 interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
@@ -60,9 +60,10 @@ export class ProductivityComponent implements OnInit, OnDestroy {
         const type = attachment.mimeType.toLowerCase();
         const category = type === "application/pdf" ? "pdf"
           : type.startsWith("audio/") ? "audio"
+          : type.startsWith("image/") && /screenshot|pasted-screenshot/i.test(attachment.fileName) ? "screenshots"
           : type.startsWith("image/") ? "images" : "all";
         if (this.selectedAssetCategory === "all" || this.selectedAssetCategory === category ||
-            (this.selectedAssetCategory === "images" && /screenshot/i.test(attachment.fileName))) {
+            (this.selectedAssetCategory === "images" && category === "screenshots")) {
           assets.push({ note, attachment });
         }
       }
