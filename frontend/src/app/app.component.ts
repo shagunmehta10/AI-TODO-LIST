@@ -6,7 +6,7 @@ import { HttpErrorResponse } from "@angular/common/http";
 import { Task } from "./task.model";
 import { ProductivityComponent } from "./productivity.component";
 import { ExpensesComponent } from "./expenses.component";
-import { GeneratedPlan, PlannedTask, TaskService } from "./task.service";
+import { AssistantMessage, GeneratedPlan, PlannedTask, TaskService } from "./task.service";
 
 type WorkspacePage = "overview" | "tasks" | "assistant" | "reminders" | "notebook" | "expenses";
 
@@ -56,6 +56,10 @@ export class AppComponent implements OnInit, AfterViewChecked {
   plan: GeneratedPlan | null = null;
   planError = "";
   planSuccess = "";
+  assistantMessages: AssistantMessage[] = [];
+  assistantInput = "";
+  assistantSending = false;
+  assistantChatError = "";
 
   get completedCount(): number { return this.tasks.filter((task) => task.completed).length; }
 
@@ -187,6 +191,34 @@ export class AppComponent implements OnInit, AfterViewChecked {
         this.handleError(error, "We couldn't delete that task.");
       }
     });
+  }
+
+  sendAssistantMessage(): void {
+    const message = this.assistantInput.trim();
+    if (!message || this.assistantSending) return;
+    const previousHistory = this.assistantMessages.slice(-8);
+    this.assistantMessages = [...this.assistantMessages, { role: "user", text: message }];
+    this.assistantInput = "";
+    this.assistantSending = true;
+    this.assistantChatError = "";
+    this.taskService.sendAssistantMessage(message, previousHistory).subscribe({
+      next: (result) => {
+        this.assistantMessages = [...this.assistantMessages, { role: "model", text: result.reply }];
+        this.assistantSending = false;
+        this.loadTasks();
+        this.changeDetector.markForCheck();
+      },
+      error: (error: unknown) => {
+        this.assistantSending = false;
+        this.assistantChatError = this.errorText(error, "The assistant could not complete that request.");
+        this.changeDetector.markForCheck();
+      }
+    });
+  }
+
+  clearAssistantChat(): void {
+    this.assistantMessages = [];
+    this.assistantChatError = "";
   }
 
   generatePlan(): void {
