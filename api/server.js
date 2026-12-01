@@ -104,12 +104,16 @@ export function createApiServer({
   return createServer(async (request, response) => {
     const origin = request.headers.origin;
     const corsHeaders = {};
+    const allowedOrigins = (Array.isArray(allowedOrigin) ? allowedOrigin : [allowedOrigin])
+      .flatMap((value) => String(value ?? "").split(","))
+      .map((value) => value.trim())
+      .filter(Boolean);
     if (origin) {
-      if (!allowedOrigin || origin !== allowedOrigin) {
+      if (!allowedOrigins.includes(origin)) {
         sendJson(response, 403, { error: "Origin is not allowed." });
         return;
       }
-      corsHeaders["access-control-allow-origin"] = allowedOrigin;
+      corsHeaders["access-control-allow-origin"] = origin;
       corsHeaders["vary"] = "Origin";
       corsHeaders["access-control-allow-methods"] = "GET, POST, PATCH, DELETE, OPTIONS";
       corsHeaders["access-control-allow-headers"] = "Content-Type, Authorization";
