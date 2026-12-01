@@ -90,7 +90,7 @@ export function createTaskRagRetriever({ pool, ...dependencies } = {}) {
     throw new Error("A PostgreSQL pool is required for task-history RAG.");
   }
 
-  return async function retrieveRelevantTasks({ goal, provider = process.env.AI_PROVIDER ?? "gemini", limit = 5, userId = null } = {}) {
+  return async function retrieveRelevantTasks({ goal, provider = process.env.AI_PROVIDER ?? "gemini", limit = 5, userId = null, fetch: requestFetch } = {}) {
     const query = String(goal ?? "").trim();
     if (query.length < 3) return [];
     const boundedLimit = Math.max(1, Math.min(8, Number.isInteger(limit) ? limit : 5));
@@ -101,6 +101,7 @@ export function createTaskRagRetriever({ pool, ...dependencies } = {}) {
       [MAX_TASKS_TO_INDEX, userId],
     );
     const tasks = tasksResult.rows ?? [];
+    const embeddingDependencies = requestFetch ? { ...dependencies, fetch: requestFetch } : dependencies;
     if (tasks.length === 0) return [];
 
     const embeddingsResult = await pool.query(
@@ -113,7 +114,7 @@ export function createTaskRagRetriever({ pool, ...dependencies } = {}) {
 
     const missingTasks = tasks.filter((task) => indexed.get(task.id) !== hashTask(task));
     if (missingTasks.length) {
-      const vectors = await createEmbeddings(missingTasks.map((task) => task.todo), provider, dependencies);
+      const vectors = await createEmbeddings(missingTasks.map((task) => task.todo), provider, embeddingDependencies);
       if (vectors.length !== missingTasks.length) throw new Error("The embedding provider returned an incomplete batch.");
       for (let index = 0; index < missingTasks.length; index += 1) {
         const task = missingTasks[index];
@@ -129,7 +130,7 @@ export function createTaskRagRetriever({ pool, ...dependencies } = {}) {
       }
     }
 
-    const [queryEmbedding] = await createEmbeddings([query], provider, dependencies, "RETRIEVAL_QUERY");
+    const [queryEmbedding] = await createEmbeddings([query], provider, embeddingDependencies, "RETRIEVAL_QUERY");
     const queryVector = toVectorLiteral(queryEmbedding);
     const result = await pool.query(
       `SELECT t.id, t.todo, t.completed,
