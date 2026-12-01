@@ -90,7 +90,7 @@ export function createTaskRagRetriever({ pool, ...dependencies } = {}) {
     throw new Error("A PostgreSQL pool is required for task-history RAG.");
   }
 
-  return async function retrieveRelevantTasks({ goal, provider = process.env.AI_PROVIDER ?? "gemini", limit = 5 } = {}) {
+  return async function retrieveRelevantTasks({ goal, provider = process.env.AI_PROVIDER ?? "gemini", limit = 5, userId = null } = {}) {
     const query = String(goal ?? "").trim();
     if (query.length < 3) return [];
     const boundedLimit = Math.max(1, Math.min(8, Number.isInteger(limit) ? limit : 5));
