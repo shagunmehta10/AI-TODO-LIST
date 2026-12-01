@@ -77,8 +77,7 @@
         </div><footer class="panel-footer"><span>Showing {{ tasks.length }} {{ tasks.length === 1 ? 'task' : 'tasks' }}</span><span>Made for meaningful work <span class="footer-spark">✳</span></span></footer>
       </section>
       </ng-container>
-      <app-productivity *ngIf="activePage === 'reminders'" view="reminders"></app-productivity>
-      <app-productivity *ngIf="activePage === 'notebook'" view="notebook"></app-productivity>
+      <app-productivity [view]="activePage === 'reminders' ? 'reminders' : activePage === 'notebook' ? 'notebook' : 'none'"></app-productivity>
 
       <footer class="page-footer"><span>© 2026 TaskMind AI</span><span>Less overwhelm. More intention.</span></footer>
     </section>
