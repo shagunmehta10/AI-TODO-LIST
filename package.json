@@ -15,7 +15,8 @@
     "db:migrate:rag": "node scripts/migrate-rag.js",
     "db:claim-legacy": "node scripts/claim-legacy-tasks.js",
     "db:check-release": "node scripts/check-release-db.js",
-    "keys:vapid": "node scripts/generate-vapid-keys.js"
+    "keys:vapid": "node scripts/generate-vapid-keys.js",
+    "db:migrate:notebook-rag": "node scripts/migrate-notebook-rag.js"
   },
   "keywords": [],
   "author": "",
