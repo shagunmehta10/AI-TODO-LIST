@@ -28,7 +28,7 @@ interface BeforeInstallPromptEvent extends Event {
   styleUrl: "./productivity.component.scss"
 })
 export class ProductivityComponent implements OnInit, OnDestroy {
-  @Input() view: "all" | "reminders" | "notebook" = "all";
+  @Input() view: "all" | "reminders" | "notebook" | "none" = "all";
   private readonly http = inject(HttpClient);
   private readonly clerkAuth = inject(ClerkAuthService);
   private dataLoaded = false;
