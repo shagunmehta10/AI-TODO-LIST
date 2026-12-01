@@ -1,3 +1,5 @@
+CREATE EXTENSION IF NOT EXISTS vector;
+
 CREATE TABLE IF NOT EXISTS note_embeddings (
   note_id integer PRIMARY KEY REFERENCES notes(id) ON DELETE CASCADE,
   user_id text NOT NULL,
