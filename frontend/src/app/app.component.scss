@@ -19,3 +19,10 @@
 #overview,#assistant,#tasks,#reminders,#notebook{scroll-margin-top:24px}
 @media(min-width:1500px){.page-content{max-width:1600px;padding-left:clamp(42px,4vw,76px);padding-right:clamp(42px,4vw,76px)}}
 @media(max-width:680px){.primary-nav{position:sticky;top:0;z-index:20;background:#fff;padding:6px 0}.page-content{width:100%}}
+
+/* Separate navigation pages */
+.nav-link{width:100%;border:0;background:transparent;text-align:left;font:500 13px "DM Sans",sans-serif;cursor:pointer}
+.nav-link.active{background:#edf3ed;color:#3f6549;font-weight:700}
+.feature-page-heading{margin:8px 0 22px}
+.feature-page-heading h1{font:700 clamp(24px,3vw,32px)/1.2 Manrope,sans-serif;letter-spacing:-.8px;color:#28312b;margin:0}
+.feature-page-heading>p:last-child{font-size:12px;color:#89948a;margin:8px 0 0}
