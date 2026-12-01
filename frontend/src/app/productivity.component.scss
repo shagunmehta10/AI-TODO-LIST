@@ -60,3 +60,12 @@
 .table-builder tr:first-child td{background:#f0f5ef}
 .table-builder tr:first-child td input{font-weight:700}
 @media(max-width:600px){.note-editor-page-heading{flex-direction:column;gap:12px}.table-inserter-heading{align-items:flex-start;flex-direction:column}.note-editor-full>textarea{min-height:240px}}
+
+.notebook-library-list{grid-template-columns:minmax(0,1fr)}
+.notebook-library-list .notes-list{max-height:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;padding:14px}
+.notebook-library-list .note-search{grid-column:1/-1;max-width:440px}
+.notebook-library-list .feature-empty{grid-column:1/-1}
+.note-rendered-table{border-collapse:collapse;margin:10px 0;min-width:50%;max-width:100%;font-size:11px}
+.note-rendered-table th,.note-rendered-table td{border:1px solid #dfe7dd;padding:8px 10px;text-align:left;min-width:90px}
+.note-rendered-table th{background:#f0f5ef;color:#465b49;font-weight:700}
+.note-rendered-table td{background:#fff;color:#465248}
