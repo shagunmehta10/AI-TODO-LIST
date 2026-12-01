@@ -11,6 +11,7 @@ const AgentState = Annotation.Root({
   plan: Annotation(),
   review: Annotation(),
   iteration: Annotation({ default: () => 0 }),
+  requestFetch: Annotation(),
 });
 
 export function createPlanAgentGraph({
@@ -29,7 +30,7 @@ export function createPlanAgentGraph({
   const loadContext = async (state) => {
     const [existingTasks, retrievedTasks] = await Promise.all([
       listExistingTasks(),
-      retrieveRelevantTasks({ goal: state.goal, provider: state.provider, limit: 5 }),
+      retrieveRelevantTasks({ goal: state.goal, provider: state.provider, limit: 5, fetch: state.requestFetch }),
     ]);
     return { existingTasks, retrievedTasks, iteration: 0 };
   };
@@ -94,6 +95,7 @@ export async function generateAgentPlan(input, dependencies = {}) {
     goal: input.goal,
     durationDays: input.durationDays,
     provider: input.provider ?? process.env.AI_PROVIDER ?? "gemini",
+    requestFetch: dependencies.fetch,
   });
 
   if (!result.review?.approved) {
