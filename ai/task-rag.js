@@ -3,17 +3,17 @@ import { createHash } from "node:crypto";
 const VECTOR_DIMENSIONS = 768;
 const MAX_TASKS_TO_INDEX = 100;
 
-function contentHash(value) {
+export function contentHash(value) {
   return createHash("sha256").update(String(value)).digest("hex");
 }
 
-function embeddingIdentity(provider, dependencies) {
+export function embeddingIdentity(provider, dependencies) {
   if (provider === "gemini") return `gemini:${dependencies.geminiEmbeddingModel ?? process.env.GEMINI_EMBEDDING_MODEL ?? "gemini-embedding-001"}`;
   if (provider === "openai") return `openai:${dependencies.openaiEmbeddingModel ?? process.env.OPENAI_EMBEDDING_MODEL ?? "text-embedding-3-small"}`;
   throw new Error("Unsupported embedding provider. Choose Gemini or OpenAI.");
 }
 
-function toVectorLiteral(values) {
+export function toVectorLiteral(values) {
   if (!Array.isArray(values) || values.length !== VECTOR_DIMENSIONS ||
       values.some((value) => !Number.isFinite(value))) {
     throw new Error("The embedding provider returned an invalid vector.");
@@ -21,7 +21,7 @@ function toVectorLiteral(values) {
   return `[${values.join(",")}]`;
 }
 
-async function createEmbeddings(texts, provider, dependencies, taskType = "RETRIEVAL_DOCUMENT") {
+async export function createEmbeddings(texts, provider, dependencies, taskType = "RETRIEVAL_DOCUMENT") {
   if (provider === "gemini") {
     const apiKey = dependencies.geminiApiKey ?? process.env.GEMINI_API_KEY;
     if (!apiKey) {
