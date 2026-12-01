@@ -388,3 +388,56 @@ test("notebook attachment validation rejects unsupported types", async () => {
     assert.match((await response.json()).error, /Invalid attachment/);
   }, { productivityRepository });
 });
+
+
+test("expense API validates input and isolates records by authenticated user", async () => {
+  const records = [];
+  let nextId = 1;
+  const expensesRepository = {
+    async list(userId, query = "") {
+      return records.filter((item) => item.userId === userId && item.name.toLowerCase().includes(query.toLowerCase()))
+        .map(({ userId: _userId, ...item }) => item);
+    },
+    async create(userId, item) {
+      const created = { id: nextId++, ...item, userId };
+      records.push(created);
+      const { userId: _userId, ...safe } = created;
+      return safe;
+    },
+    async update(userId, id, patch) {
+      const item = records.find((x) => x.id === id && x.userId === userId);
+      if (!item) return null;
+      Object.assign(item, patch);
+      const { userId: _userId, ...safe } = item;
+      return safe;
+    },
+    async remove(userId, id) {
+      const index = records.findIndex((x) => x.id === id && x.userId === userId);
+      if (index < 0) return false;
+      records.splice(index, 1);
+      return true;
+    },
+  };
+  await withServer(async (baseUrl) => {
+    const headers = (userId) => ({ "content-type": "application/json", "x-test-user": userId });
+    const payload = { name: "Groceries", amount: "125.50", category: "Food", expenseDate: "2026-12-01", notes: "Weekly shopping" };
+    const createdResponse = await fetch(baseUrl + "/api/expenses", { method: "POST", headers: headers("alice"), body: JSON.stringify(payload) });
+    assert.equal(createdResponse.status, 201);
+    const created = (await createdResponse.json()).expense;
+    assert.equal(created.name, "Groceries");
+    assert.equal(created.amount, "125.50");
+    const invalid = await fetch(baseUrl + "/api/expenses", { method: "POST", headers: headers("alice"), body: JSON.stringify({ ...payload, amount: "-10" }) });
+    assert.equal(invalid.status, 400);
+    const hidden = await fetch(baseUrl + "/api/expenses", { headers: headers("bob") });
+    assert.deepEqual((await hidden.json()).expenses, []);
+    const crossUpdate = await fetch(baseUrl + "/api/expenses/" + created.id, { method: "PATCH", headers: headers("bob"), body: JSON.stringify({ name: "Changed" }) });
+    assert.equal(crossUpdate.status, 404);
+    const update = await fetch(baseUrl + "/api/expenses/" + created.id, { method: "PATCH", headers: headers("alice"), body: JSON.stringify({ notes: "Updated" }) });
+    assert.equal(update.status, 200);
+    assert.equal((await update.json()).expense.notes, "Updated");
+    const crossDelete = await fetch(baseUrl + "/api/expenses/" + created.id, { method: "DELETE", headers: headers("bob") });
+    assert.equal(crossDelete.status, 404);
+    const deleted = await fetch(baseUrl + "/api/expenses/" + created.id, { method: "DELETE", headers: headers("alice") });
+    assert.equal(deleted.status, 200);
+  }, { expensesRepository, authenticate: async (request) => ({ userId: request.headers["x-test-user"] }) });
+});
