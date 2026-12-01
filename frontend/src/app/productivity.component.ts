@@ -117,7 +117,7 @@ export class ProductivityComponent implements OnInit, OnDestroy {
   }
 
   loadReminders(): void {
-    this.http.get<{ reminders: Reminder[] }>(this.api("/api/reminders").subscribe({
+    this.http.get<{ reminders: Reminder[] }>(this.api("/api/reminders")).subscribe({
       next: (result) => this.reminders = result.reminders,
       error: (err) => this.setError(err, "Could not load reminders.")
     });
@@ -133,7 +133,7 @@ export class ProductivityComponent implements OnInit, OnDestroy {
     this.reminderSaving = true;
     this.error = "";
     this.message = "";
-    this.http.post<{ reminder: Reminder }>(this.api("/api/reminders", {
+    this.http.post<{ reminder: Reminder }>(this.api("/api/reminders"), {
       title: this.reminderTitle.trim(),
       dueAt: dueAt.toISOString(),
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
@@ -151,14 +151,14 @@ export class ProductivityComponent implements OnInit, OnDestroy {
   }
 
   cancelReminder(item: Reminder): void {
-    this.http.patch<{ reminder: Reminder }>(this.api("/api/reminders/" + item.id, { status: "cancelled" }).subscribe({
+    this.http.patch<{ reminder: Reminder }>(this.api("/api/reminders/" + item.id), { status: "cancelled" }).subscribe({
       next: ({ reminder }) => this.reminders = this.reminders.map((x) => x.id === reminder.id ? reminder : x),
       error: (err) => this.setError(err, "Could not cancel reminder.")
     });
   }
 
   deleteReminder(item: Reminder): void {
-    this.http.delete<{ deleted: boolean }>(this.api("/api/reminders/" + item.id).subscribe({
+    this.http.delete<{ deleted: boolean }>(this.api("/api/reminders/" + item.id)).subscribe({
       next: () => this.reminders = this.reminders.filter((x) => x.id !== item.id),
       error: (err) => this.setError(err, "Could not delete reminder.")
     });
@@ -171,13 +171,13 @@ export class ProductivityComponent implements OnInit, OnDestroy {
       }
       const permission = await Notification.requestPermission();
       if (permission !== "granted") throw new Error("Notification permission was not granted.");
-      const { publicKey } = await this.http.get<{ publicKey: string }>(this.api("/api/push/public-key").toPromise() as { publicKey: string };
+      const { publicKey } = await this.http.get<{ publicKey: string }>(this.api("/api/push/public-key")).toPromise() as { publicKey: string };
       const registration = await navigator.serviceWorker.ready;
       const subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: new Uint8Array(this.urlBase64ToBytes(publicKey))
       });
-      await this.http.post(this.api("/api/push/subscribe", subscription.toJSON()).toPromise();
+      await this.http.post(this.api("/api/push/subscribe"), subscription.toJSON()).toPromise();
       this.pushEnabled = true;
       this.message = "Notifications enabled on this device.";
       this.error = "";
@@ -203,7 +203,7 @@ export class ProductivityComponent implements OnInit, OnDestroy {
     let params = new HttpParams();
     if (this.noteQuery.trim()) params = params.set("q", this.noteQuery.trim());
     return new Promise((resolve, reject) => {
-      this.http.get<{ notes: Note[] }>(this.api("/api/notes", { params }).subscribe({
+      this.http.get<{ notes: Note[] }>(this.api("/api/notes"), { params }).subscribe({
         next: (result) => {
           this.notes = result.notes;
           for (const note of result.notes) {
@@ -426,7 +426,7 @@ export class ProductivityComponent implements OnInit, OnDestroy {
         dataBase64: await this.fileToBase64(file)
       })));
       if (this.selectedNoteId === null) {
-        const result = await this.http.post<{ note: Note }>(this.api("/api/notes", {
+        const result = await this.http.post<{ note: Note }>(this.api("/api/notes"), {
           title: this.noteTitle.trim() || "Untitled note",
           content: this.noteContent,
           attachments
@@ -434,7 +434,7 @@ export class ProductivityComponent implements OnInit, OnDestroy {
         this.message = "Note saved.";
         this.selectedNoteId = result?.note.id ?? null;
       } else {
-        const result = await this.http.patch<{ note: Note }>(this.api("/api/notes/" + this.selectedNoteId, {
+        const result = await this.http.patch<{ note: Note }>(this.api("/api/notes/" + this.selectedNoteId), {
           title: this.noteTitle.trim() || "Untitled note",
           content: this.noteContent,
           attachments
@@ -465,7 +465,7 @@ export class ProductivityComponent implements OnInit, OnDestroy {
 
   deleteNote(note: Note): void {
     if (!window.confirm("Delete this note and its attachments?")) return;
-    this.http.delete<{ deleted: boolean }>(this.api("/api/notes/" + note.id).subscribe({
+    this.http.delete<{ deleted: boolean }>(this.api("/api/notes/" + note.id)).subscribe({
       next: () => {
         this.notes = this.notes.filter((x) => x.id !== note.id);
         if (this.selectedNoteId === note.id) {
@@ -483,7 +483,7 @@ export class ProductivityComponent implements OnInit, OnDestroy {
 
   deleteAttachment(note: Note, attachment: Attachment): void {
     if (!window.confirm("Permanently delete " + attachment.fileName + "?")) return;
-    this.http.delete<{ deleted: boolean }>(this.api("/api/notes/" + note.id + "/attachments/" + attachment.id).subscribe({
+    this.http.delete<{ deleted: boolean }>(this.api("/api/notes/" + note.id + "/attachments/" + attachment.id)).subscribe({
       next: () => {
         const url = this.attachmentUrls[attachment.id];
         if (url) URL.revokeObjectURL(url);
