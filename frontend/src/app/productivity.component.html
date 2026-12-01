@@ -41,7 +41,7 @@
           <label>Rows <input type="number" min="1" max="20" [(ngModel)]="tableRows" (ngModelChange)="resizeTable()" name="tableRows"></label>
           <label>Columns <input type="number" min="1" max="10" [(ngModel)]="tableColumns" (ngModelChange)="resizeTable()" name="tableColumns"></label>
         </div>
-        <div class="table-builder-scroll"><table class="table-builder"><tbody><tr *ngFor="let row of tableData; let rowIndex = index"><td *ngFor="let cell of row; let columnIndex = index"><input [ngModel]="tableData[rowIndex][columnIndex]" (ngModelChange)="tableData[rowIndex][columnIndex] = $event" [name]="'table-' + rowIndex + '-' + columnIndex" [placeholder]="rowIndex === 0 ? 'Column ' + (columnIndex + 1) : 'Cell' " [attr.aria-label]="'Row ' + (rowIndex + 1) + ', column ' + (columnIndex + 1)"></td></tr></tbody></table></div>
+        <div class="table-builder-scroll"><table class="table-builder"><tbody><tr *ngFor="let row of tableData; let rowIndex = index"><td *ngFor="let cell of row; let columnIndex = index"><input [(ngModel)]="tableData[rowIndex][columnIndex]" [ngModelOptions]="{standalone: true}" [placeholder]="rowIndex === 0 ? 'Column ' + (columnIndex + 1) : 'Cell'" [attr.aria-label]="'Row ' + (rowIndex + 1) + ', column ' + (columnIndex + 1)"></td></tr></tbody></table></div>
       </section>
       <div class="notebook-tools">
         <label class="attachment-picker">Attach files <input type="file" multiple accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,text/plain,audio/*" (change)="onFilesSelected($event)"></label>
@@ -96,9 +96,9 @@
   </section>
   <div *ngIf="notebookScreen === 'library'" class="notebook-layout">
     <aside class="notes-list">
-      <form class="note-search" (ngSubmit)="searchNotes()"><input name="noteQuery" [(ngModel)]="noteQuery" placeholder="Search notes..." aria-label="Search notes"><button type="submit">Search</button></form>
+      <form class="note-search" (ngSubmit)="searchNotes()"><input name="noteQuery" [(ngModel)]="noteQuery" placeholder="Search by title or keyword..." aria-label="Search notes"><button type="submit">Search</button><button *ngIf="noteQuery" type="button" class="search-clear" (click)="clearNoteSearch()" aria-label="Clear search">Clear</button></form>
       <button *ngFor="let note of notes" type="button" class="note-list-item" [class.selected]="selectedNoteId === note.id" (click)="editNote(note)">
-        <strong>{{ note.title }}</strong><span>{{ note.content || 'No text yet' }}</span><small>{{ note.updatedAt | date:'d MMM, h:mm a' }}</small>
+        <strong>{{ note.title }}</strong><span>{{ noteSummary(note.content) }}</span><small>{{ note.updatedAt | date:'d MMM, h:mm a' }}</small>
       </button>
       <p *ngIf="notes.length === 0" class="feature-empty">Your saved notes will appear here.</p>
     </aside>
