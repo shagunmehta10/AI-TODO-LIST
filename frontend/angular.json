@@ -17,7 +17,7 @@
             "styles": [
               "src/styles.scss"
             ],
-            "assets": [],
+            "assets": [{ "glob": "**/*", "input": "public" }],
             "outputPath": "dist/taskmind-web"
           },
           "configurations": {
@@ -60,5 +60,8 @@
       }
     }
   },
-  "version": 1
+  "version": 1,
+  "cli": {
+    "analytics": false
+  }
 }

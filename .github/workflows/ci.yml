@@ -1,10 +1,10 @@
-name: TaskMind CI
+name: TaskMind CI # Includes current Gemini RAG embedding configuration validation
 
 on:
   push:
-    branches: [main, ai-engineer-upgrade, native-gemini-function-calling, task-completion-management]
+    branches: [main, ai-engineer-upgrade, native-gemini-function-calling, task-completion-management, langgraph-agent-orchestration, feature/taskmind-rag, fix/taskmind-production-readiness]
   pull_request:
-    branches: [main]
+    branches: [main, langgraph-agent-orchestration, fix/taskmind-production-readiness]
 
 jobs:
   test:

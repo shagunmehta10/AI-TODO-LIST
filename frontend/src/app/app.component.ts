@@ -1,20 +1,42 @@
 import { CommonModule } from "@angular/common";
-import { ChangeDetectorRef, Component, OnInit, inject } from "@angular/core";
+import { AfterViewChecked, ChangeDetectorRef, Component, ElementRef, OnInit, ViewChild, inject } from "@angular/core";
+import { ClerkAuthService } from "./clerk-auth.service";
 import { FormsModule } from "@angular/forms";
 import { HttpErrorResponse } from "@angular/common/http";
 import { Task } from "./task.model";
-import { GeneratedPlan, PlannedTask, TaskService } from "./task.service";
+import { ProductivityComponent } from "./productivity.component";
+import { ExpensesComponent } from "./expenses.component";
+import { AssistantMessage, GeneratedPlan, PlannedTask, TaskService } from "./task.service";
+
+type WorkspacePage = "overview" | "tasks" | "assistant" | "reminders" | "notebook" | "expenses";
 
 @Component({
   selector: "app-root",
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, ProductivityComponent, ExpensesComponent],
   templateUrl: "./app.component.html",
   styleUrl: "./app.component.scss"
 })
-export class AppComponent implements OnInit {
+export class AppComponent implements OnInit, AfterViewChecked {
   private readonly taskService = inject(TaskService);
   private readonly changeDetector = inject(ChangeDetectorRef);
+  private readonly clerkAuth = inject(ClerkAuthService);
+
+  @ViewChild("signInMount") private signInMount?: ElementRef<HTMLDivElement>;
+  @ViewChild("userButtonMount") private userButtonMount?: ElementRef<HTMLDivElement>;
+  signedIn: boolean | null = null;
+  activePage: WorkspacePage = "overview";
+  get activePageTitle(): string {
+    return ({ overview: "Overview", tasks: "My tasks", assistant: "AI assistant", reminders: "Reminders", notebook: "Notebook", expenses: "Expenses" } as const)[this.activePage];
+  }
+
+  setPage(page: WorkspacePage): void {
+    this.activePage = page;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  authError = "";
+  private signInMounted = false;
+  private userButtonMounted = false;
 
   readonly today = new Date();
   tasks: Task[] = [];
@@ -34,6 +56,10 @@ export class AppComponent implements OnInit {
   plan: GeneratedPlan | null = null;
   planError = "";
   planSuccess = "";
+  assistantMessages: AssistantMessage[] = [];
+  assistantInput = "";
+  assistantSending = false;
+  assistantChatError = "";
 
   get completedCount(): number { return this.tasks.filter((task) => task.completed).length; }
 
@@ -48,7 +74,33 @@ export class AppComponent implements OnInit {
     return "Good evening";
   }
 
-  ngOnInit(): void { this.loadTasks(); }
+  ngOnInit(): void {
+    this.clerkAuth.signedIn$.subscribe((value) => {
+      this.signedIn = value;
+      if (value === true) {
+        this.signInMounted = false;
+        this.loadTasks();
+      } else {
+        this.userButtonMounted = false;
+      }
+      this.changeDetector.markForCheck();
+    });
+    this.clerkAuth.initialize().catch((error: unknown) => {
+      this.authError = error instanceof Error ? error.message : "Clerk authentication could not start.";
+      this.changeDetector.markForCheck();
+    });
+  }
+
+  ngAfterViewChecked(): void {
+    if (this.signedIn === false && this.signInMount && !this.signInMounted) {
+      this.clerkAuth.mountSignIn(this.signInMount.nativeElement);
+      this.signInMounted = true;
+    }
+    if (this.signedIn === true && this.userButtonMount && !this.userButtonMounted) {
+      this.clerkAuth.mountUserButton(this.userButtonMount.nativeElement);
+      this.userButtonMounted = true;
+    }
+  }
 
   loadTasks(): void {
     this.loading = true;
@@ -139,6 +191,34 @@ export class AppComponent implements OnInit {
         this.handleError(error, "We couldn't delete that task.");
       }
     });
+  }
+
+  sendAssistantMessage(): void {
+    const message = this.assistantInput.trim();
+    if (!message || this.assistantSending) return;
+    const previousHistory = this.assistantMessages.slice(-8);
+    this.assistantMessages = [...this.assistantMessages, { role: "user", text: message }];
+    this.assistantInput = "";
+    this.assistantSending = true;
+    this.assistantChatError = "";
+    this.taskService.sendAssistantMessage(message, previousHistory).subscribe({
+      next: (result) => {
+        this.assistantMessages = [...this.assistantMessages, { role: "model", text: result.reply }];
+        this.assistantSending = false;
+        this.loadTasks();
+        this.changeDetector.markForCheck();
+      },
+      error: (error: unknown) => {
+        this.assistantSending = false;
+        this.assistantChatError = this.errorText(error, "The assistant could not complete that request.");
+        this.changeDetector.markForCheck();
+      }
+    });
+  }
+
+  clearAssistantChat(): void {
+    this.assistantMessages = [];
+    this.assistantChatError = "";
   }
 
   generatePlan(): void {

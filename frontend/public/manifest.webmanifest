@@ -1,0 +1,11 @@
+{
+  "name": "TaskMind AI",
+  "short_name": "TaskMind",
+  "description": "A calmer way to plan meaningful work.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f7f8f5",
+  "theme_color": "#f7f8f5",
+  "icons": [{ "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

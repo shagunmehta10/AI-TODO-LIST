@@ -1,0 +1,109 @@
+<section *ngIf="view === 'all' || view === 'reminders'" class="productivity-panel" id="reminders">
+  <div class="feature-heading">
+    <div><p class="eyebrow">STAY ON TRACK</p><h2>Reminders</h2><p class="feature-description">Schedule a nudge for later. Push notifications can arrive while TaskMind is closed, when your browser and device support them.</p></div>
+    <button *ngIf="installPrompt" type="button" class="soft-button" (click)="installApp()">Install app</button>
+  </div>
+  <form class="reminder-form" (ngSubmit)="addReminder()">
+    <input name="reminderTitle" [(ngModel)]="reminderTitle" maxlength="200" placeholder="What should we remind you about?" required aria-label="Reminder title">
+    <input name="reminderAt" [(ngModel)]="reminderAt" type="datetime-local" required aria-label="Reminder date and time">
+    <button type="submit" [disabled]="reminderSaving || !reminderTitle.trim() || !reminderAt"><span *ngIf="!reminderSaving">Add reminder</span><span *ngIf="reminderSaving">Saving reminder…</span></button>
+  </form>
+  <div class="feature-actions"><button type="button" class="soft-button" (click)="enableNotifications()">Enable device notifications</button><span>Allow notifications when your browser asks.</span></div>
+
+  <div *ngIf="message" class="feature-message" role="status">{{ message }}</div>
+  <div *ngIf="error" class="feature-error" role="alert">{{ error }}</div>
+  <div class="reminder-list">
+    <div *ngIf="reminders.length === 0" class="feature-empty">No reminders yet. Add one above.</div>
+    <article *ngFor="let reminder of reminders" class="reminder-row">
+      <div><strong>{{ reminder.title }}</strong><span>{{ reminder.dueAt | date:'EEE, d MMM · h:mm a' }} · {{ reminder.status }}</span></div>
+      <div class="row-actions"><button *ngIf="reminder.status === 'pending'" type="button" (click)="cancelReminder(reminder)">Cancel</button><button type="button" (click)="deleteReminder(reminder)">Delete</button></div>
+    </article>
+  </div>
+</section>
+
+<section *ngIf="view === 'all' || view === 'notebook'" class="productivity-panel notebook-panel" id="notebook">
+  <div class="feature-heading">
+    <div><p class="eyebrow">KEEP YOUR THOUGHTS</p><h2>Notebook</h2><p class="feature-description">Save notes, paste links and websites, and attach screenshots, images, PDFs or text files.</p></div>
+    <button type="button" class="soft-button" (click)="newNote()">+ New note</button>
+  </div>
+  <section *ngIf="notebookScreen === 'editor'" class="note-editor-page">
+    <div class="note-editor-page-heading">
+      <button type="button" class="soft-button" (click)="backToNotebook()">← Back to Notebook</button>
+      <div><p class="eyebrow">{{ selectedNoteId === null ? 'CREATE SOMETHING' : 'YOUR NOTE' }}</p><h2>{{ selectedNoteId === null ? 'New note' : 'Edit note' }}</h2><p class="feature-description">A quiet space for your thoughts, files, screenshots and recordings.</p></div>
+    </div>
+    <div class="note-editor note-editor-full">
+      <input class="note-title" name="noteTitlePage" [(ngModel)]="noteTitle" maxlength="200" placeholder="Untitled note" aria-label="Note title">
+      <textarea name="noteContentPage" [(ngModel)]="noteContent" (paste)="onPaste($event)" rows="16" maxlength="100000" placeholder="Start writing your note here. Paste a screenshot directly into this area..." aria-label="Note content"></textarea>
+      <div *ngIf="noteContent" class="note-link-preview" [innerHTML]="linkifiedContent(noteContent)" aria-label="Note preview with clickable links"></div>
+      <section class="table-inserter">
+        <div class="table-inserter-heading"><div><strong>Build a table</strong><p>Choose rows and columns, then fill the cells before inserting.</p></div><button type="button" class="soft-button" (click)="insertTable()">＋ Insert into note</button></div>
+        <div class="table-size-controls">
+          <label>Rows <input type="number" min="1" max="20" [(ngModel)]="tableRows" (ngModelChange)="resizeTable()" name="tableRows"></label>
+          <label>Columns <input type="number" min="1" max="10" [(ngModel)]="tableColumns" (ngModelChange)="resizeTable()" name="tableColumns"></label>
+        </div>
+        <div class="table-builder-scroll"><table class="table-builder"><tbody><tr *ngFor="let row of tableData; let rowIndex = index"><td *ngFor="let cell of row; let columnIndex = index"><input type="text" [value]="tableData[rowIndex][columnIndex]" (input)="updateTableCell(rowIndex, columnIndex, $any($event.target).value)" [placeholder]="rowIndex === 0 ? 'Column ' + (columnIndex + 1) : 'Cell'" [attr.aria-label]="'Row ' + (rowIndex + 1) + ', column ' + (columnIndex + 1)" autocomplete="off" spellcheck="false"></td></tr></tbody></table></div>
+      </section>
+      <div class="notebook-tools">
+        <label class="attachment-picker">Attach files <input type="file" multiple accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,text/plain,audio/*" (change)="onFilesSelected($event)"></label>
+        <button type="button" class="soft-button" (click)="captureScreenshot()">Capture screenshot</button>
+        <button *ngIf="!recording" type="button" class="soft-button" (click)="startAudioRecording()">Record audio</button>
+        <button *ngIf="recording" type="button" class="soft-button recording-button" (click)="stopAudioRecording()">Stop recording</button>
+      </div>
+      <div *ngIf="recording" class="recording-status" role="status">Recording from your microphone…</div>
+      <div *ngIf="selectedFiles.length" class="selected-files">
+        <div *ngFor="let file of selectedFiles; let i = index" class="selected-file"><span>{{ file.name }} · {{ file.size / 1024 | number:'1.0-0' }} KB</span><audio *ngIf="file.type.startsWith('audio/')" controls [src]="recordingPreviewUrl"></audio><button type="button" class="attachment-delete" (click)="removeSelectedFile(i)">Remove</button></div>
+      </div>
+      <div class="editor-actions"><button type="button" class="soft-button" (click)="backToNotebook()">Cancel</button><button type="button" class="save-button" (click)="saveNote()" [disabled]="noteSaving">{{ noteSaving ? 'Saving note…' : 'Save note' }}</button></div>
+      <div *ngIf="noteSaving" class="save-progress" role="status">Saving note and attachments. Please keep this page open…</div>
+      <div *ngIf="selectedNoteId !== null" class="saved-attachments">
+        <strong>Attachments</strong>
+        <div *ngFor="let note of notes" [hidden]="note.id !== selectedNoteId" class="saved-attachment-list">
+          <div *ngFor="let file of note.attachments" class="saved-attachment">
+            <img *ngIf="isImage(file) && attachmentUrl(file)" [src]="attachmentUrl(file)" [alt]="file.fileName" class="attachment-image">
+            <audio *ngIf="isAudio(file) && attachmentUrl(file)" controls [src]="attachmentUrl(file)"></audio>
+            <div class="attachment-actions"><button type="button" class="attachment-link" (click)="openAttachment(note, file)">{{ file.fileName }} · Open / download</button><button type="button" class="attachment-delete" (click)="deleteAttachment(note, file)">Delete</button></div>
+          </div>
+        </div>
+        <button type="button" class="delete-note" (click)="deleteSelectedNote()">Delete this note</button>
+      </div>
+    </div>
+  </section>
+  <section *ngIf="notebookScreen === 'library'" class="asset-library" aria-label="Saved files library">
+    <div class="asset-library-heading"><div><p class="eyebrow">YOUR FILE LIBRARY</p><h3>Saved files & links</h3><p class="feature-description">Everything attached to your notes, organized by type.</p></div><span class="asset-total">{{ notebookAssets.length }} items</span></div>
+    <nav class="asset-tabs" aria-label="Filter saved files">
+      <button type="button" [class.active]="selectedAssetCategory === 'all'" (click)="selectAssetCategory('all')">All</button>
+      <button type="button" [class.active]="selectedAssetCategory === 'pdf'" (click)="selectAssetCategory('pdf')">PDFs</button>
+      <button type="button" [class.active]="selectedAssetCategory === 'images'" (click)="selectAssetCategory('images')">Images</button>
+      <button type="button" [class.active]="selectedAssetCategory === 'screenshots'" (click)="selectAssetCategory('screenshots')">Screenshots</button>
+      <button type="button" [class.active]="selectedAssetCategory === 'audio'" (click)="selectAssetCategory('audio')">Audio</button>
+      <button type="button" [class.active]="selectedAssetCategory === 'links'" (click)="selectAssetCategory('links')">Links</button>
+    </nav>
+    <div class="asset-grid" *ngIf="notebookAssets.length; else emptyAssetLibrary">
+      <article class="asset-card" *ngFor="let asset of notebookAssets">
+        <ng-container *ngIf="asset.attachment as file">
+          <img *ngIf="isImage(file) && attachmentUrl(file)" [src]="attachmentUrl(file)" [alt]="file.fileName" class="asset-thumbnail">
+          <div *ngIf="!isImage(file)" class="asset-file-icon">{{ file.mimeType === 'application/pdf' ? 'PDF' : isAudio(file) ? '♪' : 'TXT' }}</div>
+          <div class="asset-card-copy"><strong>{{ file.fileName }}</strong><span>In: {{ asset.note.title }}</span><small>{{ file.sizeBytes / 1024 | number:'1.0-0' }} KB</small></div>
+          <div class="asset-card-actions"><button type="button" (click)="openAttachment(asset.note, file)">{{ file.mimeType === 'application/pdf' ? 'Open PDF' : isImage(file) ? 'Open image' : isAudio(file) ? 'Play / download' : 'Download' }}</button><button type="button" class="attachment-delete" (click)="deleteAttachment(asset.note, file)">Delete</button></div>
+        </ng-container>
+        <ng-container *ngIf="asset.url as url">
+          <div class="asset-file-icon">↗</div><div class="asset-card-copy"><strong>Saved link</strong><span>In: {{ asset.note.title }}</span><small class="asset-url">{{ url }}</small></div>
+          <div class="asset-card-actions"><a [href]="url" target="_blank" rel="noopener noreferrer">Open link</a></div>
+        </ng-container>
+      </article>
+    </div>
+    <ng-template #emptyAssetLibrary><div class="asset-empty"><span>▧</span><strong>No items in this section yet</strong><p>Attach a file or add a website link to a note. Saved items will appear here.</p></div></ng-template>
+  </section>
+  <div *ngIf="notebookScreen === 'library'" class="notebook-layout">
+    <aside class="notes-list">
+      <form class="note-search" (ngSubmit)="searchNotes()"><input name="noteQuery" [(ngModel)]="noteQuery" placeholder="Search by title or keyword..." aria-label="Search notes"><button type="submit">Search</button><button *ngIf="noteQuery" type="button" class="search-clear" (click)="clearNoteSearch()" aria-label="Clear search">Clear</button></form>
+      <button *ngFor="let note of notes" type="button" class="note-list-item" [class.selected]="selectedNoteId === note.id" (click)="editNote(note)">
+        <strong>{{ note.title }}</strong><span>{{ noteSummary(note.content) }}</span><small>{{ note.updatedAt | date:'d MMM, h:mm a' }}</small>
+      </button>
+      <p *ngIf="notes.length === 0" class="feature-empty">Your saved notes will appear here.</p>
+    </aside>
+
+  </div>
+</section>
+<div *ngIf="message" class="feature-message" role="status">{{ message }}</div>
+<div *ngIf="error" class="feature-error" role="alert">{{ error }}</div>
