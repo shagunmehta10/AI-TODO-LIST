@@ -219,6 +219,17 @@ export class ProductivityComponent implements OnInit, OnDestroy {
 
   searchNotes(): void { void this.loadNotes().catch(() => undefined); }
 
+  noteSummary(content: string, maxLength = 105): string {
+    const normalized = (content || "").replace(/\s+/g, " ").trim();
+    if (!normalized) return "No text yet";
+    return normalized.length > maxLength ? normalized.slice(0, maxLength).trimEnd() + "…" : normalized;
+  }
+
+  clearNoteSearch(): void {
+    this.noteQuery = "";
+    this.searchNotes();
+  }
+
   newNote(): void {
     this.notebookScreen = "editor";
     this.selectedNoteId = null;
@@ -257,6 +268,7 @@ export class ProductivityComponent implements OnInit, OnDestroy {
     const columns = Math.max(1, Math.min(10, Number(this.tableColumns) || 1));
     this.tableRows = rows;
     this.tableColumns = columns;
+    if (this.tableData.length === rows && this.tableData.every((row) => row.length === columns)) return;
     this.tableData = Array.from({ length: rows }, (_, row) =>
       Array.from({ length: columns }, (_, column) => this.tableData[row]?.[column] ?? ""));
   }
