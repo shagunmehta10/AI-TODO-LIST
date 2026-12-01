@@ -78,7 +78,7 @@ async function executeTool(name, args, context) {
   if (name === "list_tasks") return { tasks: safeResult((await taskService.listTasks(userId)).slice(0, 50)) };
   if (name === "search_task_history") {
     if (typeof context.retrieveRelevantTasks !== "function") return { tasks: [], message: "Task history retrieval is not configured." };
-    const tasks = await context.retrieveRelevantTasks({ goal: requireText(args.query, "Search query", 1000), userId, limit: Math.max(1, Math.min(8, Number(args.limit) || 5)), fetch: context.geminiFetch });
+    const tasks = await context.retrieveRelevantTasks({ goal: requireText(args.query, "Search query", 1000), userId, limit: Math.max(1, Math.min(8, Number(args.limit) || 5)), ...(context.geminiFetch ? { fetch: context.geminiFetch } : {}) });
     return { tasks: safeResult(tasks) };
   }
   if (name === "add_task") {
@@ -136,7 +136,7 @@ async function executeTool(name, args, context) {
       query: requireText(args.query, "Search query", 1000),
       userId,
       limit: Math.max(1, Math.min(8, Number(args.limit) || 5)),
-      fetch: context.geminiFetch,
+      ...(context.geminiFetch ? { fetch: context.geminiFetch } : {}),
     });
     return { notes: safeResult(notes) };
   }
