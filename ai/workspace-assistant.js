@@ -33,6 +33,7 @@ const REMINDER_SCHEMA = {
 
 const TOOL_DECLARATIONS = [
   { name: "list_tasks", description: "List the current user's tasks. Read-only.", parameters: { type: "OBJECT", properties: {} } },
+  { name: "search_task_history", description: "Use semantic RAG to find relevant previous tasks when the user asks about past work or related context. Read-only.", parameters: { type: "OBJECT", properties: { query: { type: "STRING" }, limit: { type: "INTEGER" } }, required: ["query"] } },
   { name: "add_task", description: "Create a task for the current user.", parameters: { type: "OBJECT", properties: { todo: { type: "STRING" } }, required: ["todo"] } },
   { name: "complete_task", description: "Mark one of the user's listed tasks complete or incomplete. Use an ID returned by list_tasks.", parameters: { type: "OBJECT", properties: { taskId: { type: "INTEGER" }, completed: { type: "BOOLEAN" } }, required: ["taskId", "completed"] } },
   { name: "list_expenses", description: "List the current user's expenses. Optional name/category search.", parameters: { type: "OBJECT", properties: { query: { type: "STRING" } } } },
@@ -74,6 +75,11 @@ function safeResult(value) {
 async function executeTool(name, args, context) {
   const { userId, taskService, expensesRepository, productivityRepository } = context;
   if (name === "list_tasks") return { tasks: safeResult((await taskService.listTasks(userId)).slice(0, 50)) };
+  if (name === "search_task_history") {
+    if (typeof context.retrieveRelevantTasks !== "function") return { tasks: [], message: "Task history retrieval is not configured." };
+    const tasks = await context.retrieveRelevantTasks({ goal: requireText(args.query, "Search query", 1000), userId, limit: Math.max(1, Math.min(8, Number(args.limit) || 5)) });
+    return { tasks: safeResult(tasks) };
+  }
   if (name === "add_task") {
     const task = await taskService.createTask(requireText(args.todo, "Task", 500), userId);
     return { success: true, task: safeResult(task) };
@@ -185,7 +191,7 @@ export function createWorkspaceAssistant(dependencies = {}) {
   const apiKey = dependencies.geminiApiKey ?? process.env.GEMINI_API_KEY;
   const model = dependencies.model ?? process.env.GEMINI_MODEL ?? "gemini-2.5-flash";
 
-  return async function runWorkspaceAssistant({ userId, message, history = [], taskService, expensesRepository, productivityRepository }) {
+  return async function runWorkspaceAssistant({ userId, message, history = [], taskService, expensesRepository, productivityRepository, retrieveRelevantTasks }) {
     if (!apiKey) {
       const error = new Error("Gemini is not configured. Add GEMINI_API_KEY to the backend environment.");
       error.statusCode = 503;
@@ -198,7 +204,7 @@ export function createWorkspaceAssistant(dependencies = {}) {
     })).filter((item) => item.parts[0].text) : [];
     const contents = [...safeHistory, { role: "user", parts: [{ text }] }];
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-    const context = { userId, taskService, expensesRepository, productivityRepository };
+    const context = { userId, taskService, expensesRepository, productivityRepository, retrieveRelevantTasks };
     const actions = [];
 
     for (let turn = 0; turn < 5; turn += 1) {
