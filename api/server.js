@@ -249,6 +249,12 @@ export function createApiServer({
         const note = await productivityRepository.createNote(user.userId, { title, content, attachments });
         sendJson(response, 201, { note }, corsHeaders); return;
       }
+      const attachmentDeleteMatch = path.match(/^\/api\/notes\/(\d+)\/attachments\/(\d+)$/);
+      if (attachmentDeleteMatch && request.method === "DELETE") {
+        if (!productivityRepository) throw Object.assign(new Error("Notebook is not configured."), { statusCode: 503 });
+        const deleted = await productivityRepository.deleteAttachment(user.userId, attachmentDeleteMatch[1], attachmentDeleteMatch[2]);
+        sendJson(response, deleted ? 200 : 404, { deleted }, corsHeaders); return;
+      }
       const attachmentMatch = path.match(/^\/api\/notes\/(\d+)\/attachments\/(\d+)$/);
       if (attachmentMatch && request.method === "GET") {
         if (!productivityRepository) throw Object.assign(new Error("Notebook is not configured."), { statusCode: 503 });
