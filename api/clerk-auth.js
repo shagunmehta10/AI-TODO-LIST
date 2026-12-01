@@ -1,5 +1,3 @@
-import { verifyToken } from "@clerk/backend";
-
 const unauthorized = () => Object.assign(new Error("Sign in to continue."), { statusCode: 401 });
 
 export async function authenticateRequest(request, {
@@ -8,13 +6,15 @@ export async function authenticateRequest(request, {
     .split(",").map((value) => value.trim()).filter(Boolean),
 } = {}) {
   const authorization = request.headers.authorization ?? "";
-  const match = authorization.match(/^Bearer\s+(.+)$/i);
+  const match = authorization.match(/^Bearer\\s+(.+)$/i);
   if (!match) throw unauthorized();
   if (!secretKey) {
     throw Object.assign(new Error("Authentication is not configured on the server."), { statusCode: 503 });
   }
 
   try {
+    // Load Clerk's supported verifier only when authentication is enabled.
+    const { verifyToken } = await import("@clerk/backend");
     const verified = await verifyToken(match[1], {
       secretKey,
       ...(authorizedParties.length ? { authorizedParties } : {}),
