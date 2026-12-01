@@ -34,6 +34,7 @@
     <div class="note-editor">
       <input class="note-title" name="noteTitle" [(ngModel)]="noteTitle" maxlength="200" placeholder="Untitled note" aria-label="Note title">
       <textarea name="noteContent" [(ngModel)]="noteContent" (paste)="onPaste($event)" rows="9" maxlength="100000" placeholder="Write notes here. Paste a screenshot directly into this area..." aria-label="Note content"></textarea>
+      <div *ngIf="noteContent" class="note-link-preview" [innerHTML]="linkifiedContent(noteContent)" aria-label="Note preview with clickable links"></div>
       <div class="notebook-tools">
         <label class="attachment-picker">Attach files <input type="file" multiple accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,text/plain,audio/*" (change)="onFilesSelected($event)"></label>
         <button type="button" class="soft-button" (click)="captureScreenshot()">Capture screenshot</button>
