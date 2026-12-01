@@ -5,6 +5,7 @@ import { ValidationError } from "../lib/task-validation.js";
 import { generateAgentPlan } from "../ai/agent-graph.js";
 import { authenticateRequest } from "./clerk-auth.js";
 import { createWorkspaceAssistant } from "../ai/workspace-assistant.js";
+import { createGeminiFetch } from "../ai/gemini-request-manager.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 const MAX_BODY_BYTES = 36 * 1024 * 1024;
@@ -123,6 +124,7 @@ export function createApiServer({
   workspaceAssistant = createWorkspaceAssistant(),
   retrieveRelevantTasks = async () => [],
   retrieveRelevantNotes = async () => [],
+  pool,
   productivityRepository,
   expensesRepository,
   pushSender,
@@ -229,6 +231,7 @@ export function createApiServer({
       if (request.method === "POST" && path === "/api/ai/assistant") {
         const body = await readJsonBody(request);
         const history = Array.isArray(body.history) ? body.history.slice(-8) : [];
+        const geminiFetch = pool && user.userId ? createGeminiFetch({ pool, userId: user.userId }) : undefined;
         const result = await workspaceAssistant({
           userId: user.userId,
           message: body.message,
@@ -238,6 +241,7 @@ export function createApiServer({
           productivityRepository,
           retrieveRelevantTasks,
           retrieveRelevantNotes,
+          geminiFetch,
         });
         sendJson(response, 200, result, corsHeaders); return;
       }
@@ -396,10 +400,12 @@ export function createApiServer({
       }
       if (request.method === "POST" && path === "/api/ai/plan") {
         const input = validatePlanRequest(await readJsonBody(request));
+        const geminiFetch = pool && user.userId ? createGeminiFetch({ pool, userId: user.userId }) : undefined;
         const plan = await planGenerator(input, {
           listExistingTasks: () => taskService.listTasks(user.userId),
           retrieveRelevantTasks: (requestOptions = {}) =>
             retrieveRelevantTasks({ ...requestOptions, userId: user.userId }),
+          fetch: geminiFetch,
         });
         sendJson(response, 200, { plan }, corsHeaders);
         return;
