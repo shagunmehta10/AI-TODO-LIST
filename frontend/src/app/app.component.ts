@@ -7,6 +7,8 @@ import { Task } from "./task.model";
 import { ProductivityComponent } from "./productivity.component";
 import { GeneratedPlan, PlannedTask, TaskService } from "./task.service";
 
+type WorkspacePage = "overview" | "tasks" | "assistant" | "reminders" | "notebook";
+
 @Component({
   selector: "app-root",
   standalone: true,
@@ -14,8 +16,6 @@ import { GeneratedPlan, PlannedTask, TaskService } from "./task.service";
   templateUrl: "./app.component.html",
   styleUrl: "./app.component.scss"
 })
-type WorkspacePage = "overview" | "tasks" | "assistant" | "reminders" | "notebook";
-
 export class AppComponent implements OnInit, AfterViewChecked {
   private readonly taskService = inject(TaskService);
   private readonly changeDetector = inject(ChangeDetectorRef);
