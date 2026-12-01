@@ -465,7 +465,13 @@ export class ProductivityComponent implements OnInit, OnDestroy {
     this.http.delete<{ deleted: boolean }>("/api/notes/" + note.id).subscribe({
       next: () => {
         this.notes = this.notes.filter((x) => x.id !== note.id);
-        if (this.selectedNoteId === note.id) this.newNote();
+        if (this.selectedNoteId === note.id) {
+          this.selectedNoteId = null;
+          this.noteTitle = "";
+          this.noteContent = "";
+          this.selectedFiles = [];
+          this.notebookScreen = "library";
+        }
         this.message = "Note deleted.";
       },
       error: (err) => this.setError(err, "Could not delete note.")
