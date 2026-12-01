@@ -17,7 +17,7 @@
             "styles": [
               "src/styles.scss"
             ],
-            "assets": [],
+            "assets": [{ "glob": "**/*", "input": "public" }],
             "outputPath": "dist/taskmind-web"
           },
           "configurations": {

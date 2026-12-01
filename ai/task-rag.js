@@ -90,13 +90,15 @@ export function createTaskRagRetriever({ pool, ...dependencies } = {}) {
     throw new Error("A PostgreSQL pool is required for task-history RAG.");
   }
 
-  return async function retrieveRelevantTasks({ goal, provider = process.env.AI_PROVIDER ?? "gemini", limit = 5 } = {}) {
+  return async function retrieveRelevantTasks({ goal, provider = process.env.AI_PROVIDER ?? "gemini", limit = 5, userId = null } = {}) {
     const query = String(goal ?? "").trim();
     if (query.length < 3) return [];
     const boundedLimit = Math.max(1, Math.min(8, Number.isInteger(limit) ? limit : 5));
     const tasksResult = await pool.query(
-      "SELECT id, todo, completed FROM todos ORDER BY updated_at DESC, id DESC LIMIT $1",
-      [MAX_TASKS_TO_INDEX],
+      `SELECT id, todo, completed FROM todos
+       WHERE (($2::text IS NULL AND user_id IS NULL) OR user_id = $2)
+       ORDER BY updated_at DESC, id DESC LIMIT $1`,
+      [MAX_TASKS_TO_INDEX, userId],
     );
     const tasks = tasksResult.rows ?? [];
     if (tasks.length === 0) return [];
@@ -134,9 +136,11 @@ export function createTaskRagRetriever({ pool, ...dependencies } = {}) {
               1 - (e.embedding <=> $1::vector) AS similarity
        FROM task_embeddings e
        JOIN todos t ON t.id = e.task_id
-       WHERE 1 - (e.embedding <=> $1::vector) >= 0.35\n       ORDER BY e.embedding <=> $1::vector
+       WHERE 1 - (e.embedding <=> $1::vector) >= 0.35
+         AND (($3::text IS NULL AND t.user_id IS NULL) OR t.user_id = $3)
+       ORDER BY e.embedding <=> $1::vector
        LIMIT $2`,
-      [queryVector, boundedLimit],
+      [queryVector, boundedLimit, userId],
     );
 
     return (result.rows ?? []).map((row) => ({

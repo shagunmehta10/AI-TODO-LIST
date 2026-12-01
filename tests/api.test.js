@@ -259,3 +259,59 @@ test("AI planning endpoint forwards semantic retrieval to the LangGraph dependen
     },
   });
 });
+
+
+test("reminder dispatch requires the configured cron secret", async () => {
+  const productivityRepository = {
+    async retryStaleReminders() { throw new Error("must not run"); },
+    async claimDueReminders() { throw new Error("must not run"); },
+  };
+  await withServer(async (baseUrl) => {
+    const response = await fetch(baseUrl + "/api/internal/reminders/dispatch", { method: "POST" });
+    assert.equal(response.status, 401);
+    assert.deepEqual(await response.json(), { error: "Unauthorized." });
+  }, { productivityRepository, pushSender: async () => ({}), cronSecret: "test-secret" });
+});
+
+test("reminder dispatch marks a reminder sent only after successful push delivery", async () => {
+  const finished = [];
+  const productivityRepository = {
+    async retryStaleReminders() {},
+    async claimDueReminders() { return [{ id: 7, userId: "user-1", title: "Review tasks" }]; },
+    async listPushSubscriptions() { return [{ endpoint: "https://push.example/subscription" }]; },
+    async deletePushSubscription() {},
+    async finishReminder(id, status) { finished.push({ id, status }); },
+  };
+  await withServer(async (baseUrl) => {
+    const response = await fetch(baseUrl + "/api/internal/reminders/dispatch", {
+      method: "POST",
+      headers: { "x-reminder-cron-secret": "test-secret" },
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { processed: 1, sent: 0, failed: 1 });
+    assert.deepEqual(finished, [{ id: 7, status: "failed" }]);
+  }, {
+    productivityRepository,
+    pushSender: async () => { throw new Error("push provider unavailable"); },
+    cronSecret: "test-secret",
+  });
+});
+
+test("notebook attachment validation rejects unsupported types", async () => {
+  const productivityRepository = {
+    async createNote() { throw new Error("must not create invalid attachment"); },
+  };
+  await withServer(async (baseUrl) => {
+    const response = await fetch(baseUrl + "/api/notes", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        title: "Test note",
+        content: "Attachment validation",
+        attachments: [{ fileName: "payload.exe", mimeType: "application/x-msdownload", dataBase64: "YQ==" }],
+      }),
+    });
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /Invalid attachment/);
+  }, { productivityRepository });
+});

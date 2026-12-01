@@ -3,9 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "start": "ng serve --proxy-config proxy.conf.json",
-    "build": "ng build",
-    "watch": "ng build --watch --configuration development"
+    "start": "node scripts/write-clerk-config.mjs && ng serve --proxy-config proxy.conf.json",
+    "build": "node scripts/write-clerk-config.mjs && ng build",
+    "watch": "node scripts/write-clerk-config.mjs && ng build --watch --configuration development"
   },
   "dependencies": {
     "@angular/common": "^22.0.0",
