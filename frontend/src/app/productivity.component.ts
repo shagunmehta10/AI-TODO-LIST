@@ -41,6 +41,7 @@ export class ProductivityComponent implements OnInit, OnDestroy {
   noteQuery = "";
   selectedNoteId: number | null = null;
   selectedAssetCategory: AssetCategory = "all";
+  isCreatingNote = false;
   selectedFiles: File[] = [];
   reminderSaving = false;
   noteSaving = false;
@@ -216,10 +217,17 @@ export class ProductivityComponent implements OnInit, OnDestroy {
     this.noteTitle = "";
     this.noteContent = "";
     this.selectedFiles = [];
+    this.isCreatingNote = true;
     this.error = "";
+    this.message = "New note ready. Add a title or start writing.";
+    window.requestAnimationFrame(() => {
+      document.querySelector<HTMLInputElement>(".note-title")?.focus();
+      document.querySelector<HTMLElement>(".note-editor")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
   }
 
   editNote(note: Note): void {
+    this.isCreatingNote = false;
     this.selectedNoteId = note.id;
     this.noteTitle = note.title;
     this.noteContent = note.content;
@@ -383,6 +391,7 @@ export class ProductivityComponent implements OnInit, OnDestroy {
         this.message = "Note updated.";
       }
       this.selectedFiles = [];
+      this.isCreatingNote = false;
       this.message += " Reloading saved copy…";
       try {
         await this.loadNotes();
