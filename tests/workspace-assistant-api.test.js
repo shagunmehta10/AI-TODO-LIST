@@ -25,6 +25,7 @@ async function withServer(callback, options = {}) {
 
 test("workspace assistant API requires Clerk identity and forwards the authenticated user", async () => {
   let received;
+  const noteRetriever = async ({ query, userId }) => [{ id: 4, title: "Notebook idea", query, userId }];
   await withServer(async (baseUrl) => {
     const unauthorized = await fetch(baseUrl + "/api/ai/assistant", {
       method: "POST", headers: { "content-type": "application/json" },
@@ -39,6 +40,7 @@ test("workspace assistant API requires Clerk identity and forwards the authentic
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { reply: "Your tasks are empty.", actions: [] });
   }, {
+    retrieveRelevantNotes: noteRetriever,
     workspaceAssistant: async (input) => {
       received = input;
       return { reply: "Your tasks are empty.", actions: [] };
@@ -47,4 +49,5 @@ test("workspace assistant API requires Clerk identity and forwards the authentic
   assert.equal(received.userId, "user-abc");
   assert.equal(received.message, "List my tasks");
   assert.deepEqual(received.history, [{ role: "user", text: "Earlier context" }]);
+  assert.equal(received.retrieveRelevantNotes, noteRetriever);
 });
