@@ -14,6 +14,8 @@ import { GeneratedPlan, PlannedTask, TaskService } from "./task.service";
   templateUrl: "./app.component.html",
   styleUrl: "./app.component.scss"
 })
+type WorkspacePage = "overview" | "tasks" | "assistant" | "reminders" | "notebook";
+
 export class AppComponent implements OnInit, AfterViewChecked {
   private readonly taskService = inject(TaskService);
   private readonly changeDetector = inject(ChangeDetectorRef);
@@ -22,6 +24,15 @@ export class AppComponent implements OnInit, AfterViewChecked {
   @ViewChild("signInMount") private signInMount?: ElementRef<HTMLDivElement>;
   @ViewChild("userButtonMount") private userButtonMount?: ElementRef<HTMLDivElement>;
   signedIn: boolean | null = null;
+  activePage: WorkspacePage = "overview";
+  get activePageTitle(): string {
+    return ({ overview: "Overview", tasks: "My tasks", assistant: "AI assistant", reminders: "Reminders", notebook: "Notebook" } as const)[this.activePage];
+  }
+
+  setPage(page: WorkspacePage): void {
+    this.activePage = page;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
   authError = "";
   private signInMounted = false;
   private userButtonMounted = false;
