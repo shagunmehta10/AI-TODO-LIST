@@ -40,6 +40,7 @@ const TOOL_DECLARATIONS = [
   { name: "add_expense", description: "Add an expense for the current user.", parameters: { type: "OBJECT", properties: EXPENSE_SCHEMA.properties, required: EXPENSE_SCHEMA.required } },
   { name: "update_expense", description: "Update a user's expense using an ID returned by list_expenses. Provide only fields to change.", parameters: { type: "OBJECT", properties: { expenseId: { type: "INTEGER" }, name: { type: "STRING" }, amount: { type: "NUMBER" }, category: { type: "STRING" }, expenseDate: { type: "STRING" }, notes: { type: "STRING" } }, required: ["expenseId"] } },
   { name: "search_notes", description: "Search the user's notebook by text. Read-only.", parameters: { type: "OBJECT", properties: { query: { type: "STRING" } }, required: ["query"] } },
+  { name: "search_notes_semantic", description: "Use semantic RAG to find notebook notes related in meaning to the user query. Read-only.", parameters: { type: "OBJECT", properties: { query: { type: "STRING" }, limit: { type: "INTEGER" } }, required: ["query"] } },
   { name: "add_note", description: "Create a notebook note for the current user.", parameters: { type: "OBJECT", properties: { title: { type: "STRING" }, content: { type: "STRING" } }, required: ["title", "content"] } },
   { name: "update_note", description: "Update a note using an ID returned by search_notes. Provide only fields to change.", parameters: { type: "OBJECT", properties: { noteId: { type: "INTEGER" }, title: { type: "STRING" }, content: { type: "STRING" } }, required: ["noteId"] } },
   { name: "list_reminders", description: "List the user's reminders. Read-only.", parameters: { type: "OBJECT", properties: {} } },
@@ -129,6 +130,15 @@ async function executeTool(name, args, context) {
     if (!expense) throw new Error("Expense not found.");
     return { success: true, expense: safeResult(expense) };
   }
+  if (name === "search_notes_semantic") {
+    if (typeof context.retrieveRelevantNotes !== "function") throw new Error("Semantic notebook retrieval is not configured.");
+    const notes = await context.retrieveRelevantNotes({
+      query: requireText(args.query, "Search query", 1000),
+      userId,
+      limit: Math.max(1, Math.min(8, Number(args.limit) || 5)),
+    });
+    return { notes: safeResult(notes) };
+  }
   if (name === "search_notes") {
     if (!productivityRepository) throw new Error("Notebook is not configured.");
     const notes = await productivityRepository.listNotes(userId, requireText(args.query, "Search query", 100));
@@ -191,7 +201,7 @@ export function createWorkspaceAssistant(dependencies = {}) {
   const apiKey = dependencies.geminiApiKey ?? process.env.GEMINI_API_KEY;
   const model = dependencies.model ?? process.env.GEMINI_MODEL ?? "gemini-2.5-flash";
 
-  return async function runWorkspaceAssistant({ userId, message, history = [], taskService, expensesRepository, productivityRepository, retrieveRelevantTasks }) {
+  return async function runWorkspaceAssistant({ userId, message, history = [], taskService, expensesRepository, productivityRepository, retrieveRelevantTasks, retrieveRelevantNotes }) {
     if (!apiKey) {
       const error = new Error("Gemini is not configured. Add GEMINI_API_KEY to the backend environment.");
       error.statusCode = 503;
@@ -204,7 +214,7 @@ export function createWorkspaceAssistant(dependencies = {}) {
     })).filter((item) => item.parts[0].text) : [];
     const contents = [...safeHistory, { role: "user", parts: [{ text }] }];
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-    const context = { userId, taskService, expensesRepository, productivityRepository, retrieveRelevantTasks };
+    const context = { userId, taskService, expensesRepository, productivityRepository, retrieveRelevantTasks, retrieveRelevantNotes };
     const actions = [];
 
     for (let turn = 0; turn < 5; turn += 1) {
