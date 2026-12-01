@@ -9,6 +9,23 @@
     <button type="submit" [disabled]="reminderSaving || !reminderTitle.trim() || !reminderAt"><span *ngIf="!reminderSaving">Add reminder</span><span *ngIf="reminderSaving">Saving reminder…</span></button>
   </form>
   <div class="feature-actions"><button type="button" class="soft-button" (click)="enableNotifications()">Enable device notifications</button><span>Allow notifications when your browser asks.</span></div>
+
+  <div *ngIf="message" class="feature-message" role="status">{{ message }}</div>
+  <div *ngIf="error" class="feature-error" role="alert">{{ error }}</div>
+  <div class="reminder-list">
+    <div *ngIf="reminders.length === 0" class="feature-empty">No reminders yet. Add one above.</div>
+    <article *ngFor="let reminder of reminders" class="reminder-row">
+      <div><strong>{{ reminder.title }}</strong><span>{{ reminder.dueAt | date:'EEE, d MMM · h:mm a' }} · {{ reminder.status }}</span></div>
+      <div class="row-actions"><button *ngIf="reminder.status === 'pending'" type="button" (click)="cancelReminder(reminder)">Cancel</button><button type="button" (click)="deleteReminder(reminder)">Delete</button></div>
+    </article>
+  </div>
+</section>
+
+<section *ngIf="view === 'all' || view === 'notebook'" class="productivity-panel notebook-panel" id="notebook">
+  <div class="feature-heading">
+    <div><p class="eyebrow">KEEP YOUR THOUGHTS</p><h2>Notebook</h2><p class="feature-description">Save notes, paste links and websites, and attach screenshots, images, PDFs or text files.</p></div>
+    <button type="button" class="soft-button" (click)="newNote()">+ New note</button>
+  </div>
   <section *ngIf="notebookScreen === 'editor'" class="note-editor-page">
     <div class="note-editor-page-heading">
       <button type="button" class="soft-button" (click)="backToNotebook()">← Back to Notebook</button>
@@ -51,22 +68,6 @@
       </div>
     </div>
   </section>
-  <div *ngIf="message" class="feature-message" role="status">{{ message }}</div>
-  <div *ngIf="error" class="feature-error" role="alert">{{ error }}</div>
-  <div class="reminder-list">
-    <div *ngIf="reminders.length === 0" class="feature-empty">No reminders yet. Add one above.</div>
-    <article *ngFor="let reminder of reminders" class="reminder-row">
-      <div><strong>{{ reminder.title }}</strong><span>{{ reminder.dueAt | date:'EEE, d MMM · h:mm a' }} · {{ reminder.status }}</span></div>
-      <div class="row-actions"><button *ngIf="reminder.status === 'pending'" type="button" (click)="cancelReminder(reminder)">Cancel</button><button type="button" (click)="deleteReminder(reminder)">Delete</button></div>
-    </article>
-  </div>
-</section>
-
-<section *ngIf="view === 'all' || view === 'notebook'" class="productivity-panel notebook-panel" id="notebook">
-  <div class="feature-heading">
-    <div><p class="eyebrow">KEEP YOUR THOUGHTS</p><h2>Notebook</h2><p class="feature-description">Save notes, paste links and websites, and attach screenshots, images, PDFs or text files.</p></div>
-    <button type="button" class="soft-button" (click)="newNote()">+ New note</button>
-  </div>
   <section *ngIf="notebookScreen === 'library'" class="asset-library" aria-label="Saved files library">
     <div class="asset-library-heading"><div><p class="eyebrow">YOUR FILE LIBRARY</p><h3>Saved files & links</h3><p class="feature-description">Everything attached to your notes, organized by type.</p></div><span class="asset-total">{{ notebookAssets.length }} items</span></div>
     <nav class="asset-tabs" aria-label="Filter saved files">
