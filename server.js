@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { pool } from "./db/index.js";
 import { taskRepository } from "./db/task-repository.js";
+import { createExpenseRepository } from "./db/expense-repository.js";
 import { createTaskRagRetriever } from "./ai/task-rag.js";
 import { createApiServer } from "./api/server.js";
 import { createProductivityRepository } from "./lib/productivity-repository.js";
@@ -10,7 +11,8 @@ const port = Number(process.env.PORT ?? 3000);
 const allowedOrigin = process.env.FRONTEND_ORIGIN ?? "http://localhost:4200";
 const retrieveRelevantTasks = createTaskRagRetriever({ pool });
 const productivityRepository = createProductivityRepository(pool);
-const server = createApiServer({ repository: taskRepository, allowedOrigin, retrieveRelevantTasks, productivityRepository, pushSender: sendWebPush });
+const expensesRepository = createExpenseRepository(pool);
+const server = createApiServer({ repository: taskRepository, allowedOrigin, retrieveRelevantTasks, productivityRepository, expensesRepository, pushSender: sendWebPush });
 
 server.listen(port, "0.0.0.0", () => console.log(`TaskMind API listening on port ${port}`));
 

@@ -72,6 +72,32 @@ function validateApprovalTasks(value) {
   });
 }
 
+function validateExpense(body, partial = false) {
+  const result = {};
+  if (!partial || body.name !== undefined) {
+    if (typeof body.name !== "string" || !body.name.trim() || body.name.trim().length > 120) throw new ValidationError("Expense name must be 1 to 120 characters.");
+    result.name = body.name.trim();
+  }
+  if (!partial || body.amount !== undefined) {
+    const amount = typeof body.amount === "number" || typeof body.amount === "string" ? String(body.amount).trim() : "";
+    if (!/^(?:0|[1-9]\d{0,9})(?:\.\d{1,2})?$/.test(amount) || Number(amount) <= 0) throw new ValidationError("Enter an amount greater than zero with up to two decimal places.");
+    result.amount = amount;
+  }
+  if (!partial || body.category !== undefined) {
+    if (typeof body.category !== "string" || !body.category.trim() || body.category.trim().length > 60) throw new ValidationError("Expense category must be 1 to 60 characters.");
+    result.category = body.category.trim();
+  }
+  if (!partial || body.expenseDate !== undefined) {
+    if (typeof body.expenseDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(body.expenseDate) || Number.isNaN(Date.parse(body.expenseDate + "T00:00:00Z"))) throw new ValidationError("Choose a valid expense date.");
+    result.expenseDate = body.expenseDate;
+  }
+  if (body.notes !== undefined) {
+    if (typeof body.notes !== "string" || body.notes.length > 2000) throw new ValidationError("Notes must be 2,000 characters or fewer.");
+    result.notes = body.notes.trim() || null;
+  } else if (!partial) result.notes = null;
+  return result;
+}
+
 function validateAttachments(value) {
   if (!Array.isArray(value) || value.length > 5) throw new ValidationError("Notes allow at most five attachments.");
   return value.map((item) => {
@@ -95,6 +121,7 @@ export function createApiServer({
   planGenerator = generateAgentPlan,
   retrieveRelevantTasks = async () => [],
   productivityRepository,
+  expensesRepository,
   pushSender,
   cronSecret = process.env.REMINDER_CRON_SECRET,
   vapidPublicKey = process.env.VAPID_PUBLIC_KEY,
@@ -195,6 +222,33 @@ export function createApiServer({
         }
       }
 
+
+      if (request.method === "GET" && path === "/api/expenses") {
+        if (!expensesRepository) throw Object.assign(new Error("Expenses are not configured."), { statusCode: 503 });
+        const query = (url.searchParams.get("q") ?? "").trim().slice(0, 100);
+        sendJson(response, 200, { expenses: await expensesRepository.list(user.userId, query) }, corsHeaders); return;
+      }
+      if (request.method === "POST" && path === "/api/expenses") {
+        if (!expensesRepository) throw Object.assign(new Error("Expenses are not configured."), { statusCode: 503 });
+        const expense = await expensesRepository.create(user.userId, validateExpense(await readJsonBody(request)));
+        sendJson(response, 201, { expense }, corsHeaders); return;
+      }
+      const expenseMatch = path.match(/^\/api\/expenses\/(\d+)$/);
+      if (expenseMatch && request.method === "PATCH") {
+        if (!expensesRepository) throw Object.assign(new Error("Expenses are not configured."), { statusCode: 503 });
+        const id = Number(expenseMatch[1]);
+        if (!Number.isSafeInteger(id) || id < 1) throw new ValidationError("Invalid expense ID.");
+        const expense = await expensesRepository.update(user.userId, id, validateExpense(await readJsonBody(request), true));
+        if (!expense) { sendJson(response, 404, { error: "Expense not found." }, corsHeaders); return; }
+        sendJson(response, 200, { expense }, corsHeaders); return;
+      }
+      if (expenseMatch && request.method === "DELETE") {
+        if (!expensesRepository) throw Object.assign(new Error("Expenses are not configured."), { statusCode: 503 });
+        const id = Number(expenseMatch[1]);
+        if (!Number.isSafeInteger(id) || id < 1) throw new ValidationError("Invalid expense ID.");
+        const deleted = await expensesRepository.remove(user.userId, id);
+        sendJson(response, deleted ? 200 : 404, { deleted: Boolean(deleted) }, corsHeaders); return;
+      }
 
       if (request.method === "GET" && path === "/api/reminders") {
         if (!productivityRepository) throw Object.assign(new Error("Reminders are not configured."), { statusCode: 503 });
