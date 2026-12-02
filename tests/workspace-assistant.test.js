@@ -83,3 +83,56 @@ test("workspace assistant validates missing Gemini configuration", async () => {
     /Gemini is not configured/,
   );
 });
+
+
+test("explicit notebook URL requests save the exact link without depending on model tool selection", async () => {
+  const saved = [];
+  const assistant = createWorkspaceAssistant({ geminiApiKey: "test-key" });
+  const url = "https://notebook.google.com/notebook/b464b8cb-fb39-411b-8e05-d964890696a2";
+  const result = await assistant({
+    userId: "clerk-user-1",
+    message: "Add this in my notebook: " + url,
+    productivityRepository: {
+      async createNote(userId, note) {
+        const record = { id: 7, userId, ...note };
+        saved.push(record);
+        return record;
+      },
+    },
+  });
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].userId, "clerk-user-1");
+  assert.equal(saved[0].title, "Google Notebook Link");
+  assert.equal(saved[0].content, url);
+  assert.equal(result.actions[0].tool, "add_note");
+  assert.equal(result.actions[0].success, true);
+  assert.match(result.reply, /Saved "Google Notebook Link"/);
+});
+
+test("assistant replaces model success text when any requested tool fails", async () => {
+  let requestCount = 0;
+  const assistant = createWorkspaceAssistant({
+    geminiApiKey: "test-key",
+    fetch: async () => {
+      requestCount += 1;
+      if (requestCount === 1) return {
+        ok: true,
+        json: async () => ({ candidates: [{ content: { role: "model", parts: [{
+          functionCall: { name: "add_task", args: { todo: "Prepare for exam" } },
+        }] } }] }),
+      };
+      return {
+        ok: true,
+        json: async () => ({ candidates: [{ content: { role: "model", parts: [{ text: "Successfully added your task!" }] } }] }),
+      };
+    },
+  });
+  const result = await assistant({
+    userId: "user-1",
+    message: "Add a task",
+    taskService: { async createTask() { throw new Error("Database unavailable"); } },
+  });
+  assert.match(result.reply, /couldn't complete all requested workspace changes/i);
+  assert.doesNotMatch(result.reply, /Successfully added/i);
+  assert.equal(result.actions[0].success, false);
+});
