@@ -73,7 +73,8 @@ test("workspace assistant does not report success when a repository rejects an a
   });
   assert.equal(result.actions[0].success, false);
   assert.match(result.actions[0].error, /Database unavailable/);
-  assert.equal(result.reply, "I could not add the task.");
+  assert.match(result.reply, /couldn't complete all requested workspace changes/i);
+  assert.match(result.reply, /Database unavailable/);
 });
 
 test("workspace assistant validates missing Gemini configuration", async () => {
