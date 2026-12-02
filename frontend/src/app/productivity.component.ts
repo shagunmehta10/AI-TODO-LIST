@@ -1,6 +1,6 @@
 import { CommonModule } from "@angular/common";
 import { HttpClient, HttpParams } from "@angular/common/http";
-import { Component, Input, OnDestroy, OnInit, inject } from "@angular/core";
+import { Component, Input, OnChanges, OnDestroy, OnInit, SimpleChanges, inject } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { ClerkAuthService } from "./clerk-auth.service";
 import { TASKMIND_API_URL } from "./clerk-config";
@@ -28,7 +28,7 @@ interface BeforeInstallPromptEvent extends Event {
   templateUrl: "./productivity.component.html",
   styleUrl: "./productivity.component.scss"
 })
-export class ProductivityComponent implements OnInit, OnDestroy {
+export class ProductivityComponent implements OnChanges, OnInit, OnDestroy {
   @Input() view: "all" | "reminders" | "notebook" | "none" = "all";
   private readonly http = inject(HttpClient);
   private readonly clerkAuth = inject(ClerkAuthService);
@@ -89,6 +89,17 @@ export class ProductivityComponent implements OnInit, OnDestroy {
 
   selectAssetCategory(category: AssetCategory): void {
     this.selectedAssetCategory = category;
+  }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    // The assistant can create or update notes while this component is mounted
+    // but hidden. Refresh when the user opens the corresponding workspace page.
+    if (!this.dataLoaded || !changes["view"]) return;
+    if (changes["view"].currentValue === "notebook") {
+      void this.loadNotes().catch(() => undefined);
+    } else if (changes["view"].currentValue === "reminders") {
+      this.loadReminders();
+    }
   }
 
   ngOnInit(): void {

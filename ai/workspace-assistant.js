@@ -214,6 +214,37 @@ export function createWorkspaceAssistant(dependencies = {}) {
       parts: [{ text: String(item?.text ?? "").slice(0, 3000) }],
     })).filter((item) => item.parts[0].text) : [];
     const contents = [...safeHistory, { role: "user", parts: [{ text }] }];
+
+    // Make explicit "save this link in my notebook" requests deterministic.
+    // This avoids relying on the model to choose the correct tool for a clear
+    // create-note instruction containing a URL.
+    const urlMatch = text.match(/https?:\/\/[^\s<>"']+/i);
+    const notebookIntent = /\b(notebook|note|save|add|store)\b/i.test(text);
+    if (urlMatch && notebookIntent && productivityRepository) {
+      const rawUrl = urlMatch[0].replace(/[),.!?;]+$/, "");
+      let parsedUrl;
+      try {
+        parsedUrl = new URL(rawUrl);
+      } catch {
+        throw new Error("Please provide a valid http or https link.");
+      }
+      if (!["http:", "https:"].includes(parsedUrl.protocol)) {
+        throw new Error("Only http and https links can be saved in your notebook.");
+      }
+      const host = parsedUrl.hostname.replace(/^www\./, "");
+      const title = /notebook\.google\.com$/i.test(host)
+        ? "Google Notebook Link"
+        : host.split(".")[0].replace(/[-_]/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()) + " Link";
+      const note = await productivityRepository.createNote(userId, {
+        title,
+        content: rawUrl,
+        attachments: [],
+      });
+      return {
+        reply: 'Saved "' + title + '" to your notebook. Open Notebook to view the clickable link.',
+        actions: [{ tool: "add_note", success: true, result: { success: true, note: safeResult(note) } }],
+      };
+    }
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
     const context = { userId, taskService, expensesRepository, productivityRepository, retrieveRelevantTasks, retrieveRelevantNotes, geminiFetch };
     const actions = [];
@@ -240,6 +271,15 @@ export function createWorkspaceAssistant(dependencies = {}) {
       if (!calls.length) {
         const reply = (modelContent?.parts ?? []).map((part) => part.text ?? "").join("").trim();
         if (!reply) throw new Error("The AI assistant returned an empty response.");
+        if (actions.some((action) => !action.success)) {
+          const failures = actions.filter((action) => !action.success);
+          const details = failures.map((action) => action.error).filter(Boolean).join(" ");
+          return {
+            reply: "I couldn't complete all requested workspace changes. " +
+              (details || "Please check the relevant workspace screen and try again."),
+            actions,
+          };
+        }
         return { reply, actions };
       }
       contents.push(modelContent);
